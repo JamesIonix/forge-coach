@@ -14,8 +14,9 @@ async function call(path, o = {}) {
   return r.json();
 }
 export const status = { text: '', bad: false };
-let busy = null;
-export const sync = () => busy ||= run().finally(() => busy = null);
+let busy = null, again = false;
+// Anything saved while a sync is running gets its own pass straight after.
+export const sync = () => busy ? (again = true, busy) : busy = (async () => { let ok; do { again = false; ok = await run(); } while (again && ok); return ok; })().finally(() => busy = null);
 async function run() {
   if (!S.token) { status.text = 'Not connected to your coach yet.'; status.bad = false; return false; }
   try {

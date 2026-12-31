@@ -68,7 +68,11 @@ function showMoves(fresh, from) {
   paint(`<header><h1>Exercises</h1></header>${g.map(([n, l]) => `<section><h2>${n}</h2><ul class="wall">${l.map(i => `<li><button data-ex="${i}">${thumb(i)}<b>${EX[i].name}</b></button></li>`).join('')}</ul></section>`).join('')}`, '', fresh, from);
 }
 function showProgress(fresh, from) {
-  paint(progressHTML(plan(addDays(today(), 1)).state), '', fresh, from); bindProgress(() => { showProgress(); sync(); });
+  paint(progressHTML(plan(addDays(today(), 1)).state), '', fresh, from); bindProgress(async () => {
+    showProgress(); const say = (t, bad) => { const e = $('#err'); if (e) { e.textContent = t; e.className = bad ? 'bad' : 'soft'; } };
+    say('Saved. Sending to your coach.'); const ok = await sync(); if (tab !== 'progress' || training()) return;
+    showProgress(); say(ok ? 'Saved and sent to your coach.' : `Saved on this phone, not sent. ${status.text}`, !ok);
+  });
 }
 
 const KEY = 'https://github.com/settings/personal-access-tokens/new?name=Kettlebell+phone&description=Kettlebell+app+on+my+phone&expires_in=365&contents=write';
