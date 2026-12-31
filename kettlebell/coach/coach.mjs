@@ -8,7 +8,7 @@ const date = dateArg || new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Lon
 if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw Error('Bad date ' + date);
 const L = path.join(dir, 'logs'), logs = fs.existsSync(L) ? fs.readdirSync(L).filter(f => /^[\w-]+\.json$/.test(f)).map(f => JSON.parse(fs.readFileSync(path.join(L, f), 'utf8'))) : [];
 const pf = path.join(dir, 'plan.json'), old = fs.existsSync(pf) ? JSON.parse(fs.readFileSync(pf, 'utf8')) : { overrides: [] };
-const work = logs.filter(isWork).sort(order), bell = work.at(-1)?.bell ?? 20;
+const work = logs.filter(isWork).sort(order), bell = work.at(-1)?.bell ?? 0;
 const show = (overrides, d = date) => { const p = planDay(logs, d, { bell, overrides, gym: logs.some(l => l.type === 'gym' && l.date === d) }); return { p, text: ['am', 'pm'].map(s => `  ${s} ${p[s].name} (${p[s].minutes} min): ` + p[s].items.filter(i => !i.warm).map(i => `${i.ex} ${amount(i.ex, i.sets, i.reps)} rest ${i.rest}s`).join('; ')).join('\n') }; };
 if (cmd === 'write') {
   const n = JSON.parse(fs.readFileSync(file, 'utf8')), ok = ['swap', 'block', 'set', 'easy', 'rest'], bad = [];
@@ -26,7 +26,7 @@ if (cmd === 'write') {
   console.log('Written. Today is now:\n' + show(n.overrides || []).text);
 } else {
   const y = addDays(date, -1), last = work.at(-1), wk = work.filter(l => between(l.date, date) <= 7 && l.date < date);
-  console.log(`DATE ${date}\nLAST SESSION ${last ? `${last.date} ${last.slot}` : 'none yet'}\nSESSIONS IN LAST 7 DAYS ${wk.length} of 14\nBELL ${bell ? bell + ' kg' : 'not arrived'}\n`);
+  console.log(`DATE ${date}\nLAST SESSION ${last ? `${last.date} ${last.slot}` : 'none yet'}\nSESSIONS IN LAST 7 DAYS ${wk.length} of 14\nBELL ${bell ? bell + ' kg' : 'not arrived yet, so bodyweight sessions'}\n`);
   for (const l of work.filter(l => between(l.date, date) <= 2 && l.date < date)) {
     console.log(`${l.date} ${l.slot} ${l.name}, felt ${l.feel}`);
     for (const i of l.items.filter(i => !i.warm)) console.log(`  ${i.ex}: target ${amount(i.ex, i.target.sets, i.target.reps)}, did ${i.done.join('/') || 'none'}, ${i.effort || 'not rated'}${i.pain ? ', PAIN ' + i.pain : ''} -> ${EX[i.ex].easy ? 'not progressed' : judge(i.ex, i)}`);
