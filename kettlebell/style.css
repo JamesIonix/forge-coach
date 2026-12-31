@@ -162,7 +162,7 @@ figure{margin-top:22px}figcaption{display:flex;flex-wrap:wrap;justify-content:sp
 .ln{fill:none;stroke:var(--soft);stroke-width:2.5;stroke-linejoin:round}.trend circle{fill:var(--soft)}.trend .last{fill:var(--ink)}
 .bars .hit,.trend .hit{fill:transparent;cursor:pointer}
 .ends{position:relative;display:flex;justify-content:space-between;width:var(--w);gap:8px;font-size:15px;margin-top:6px}.say{order:3;position:absolute;left:0;right:auto;top:0;background:var(--wall);color:var(--ink);font-weight:620;white-space:nowrap;padding-right:8px}
-#body{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;margin-top:8px}#body .plain{grid-column:1/-1;margin-top:14px;min-height:60px;font-size:18px}
+#body{display:grid;margin-top:8px}#body .plain{grid-column:1/-1;margin-top:14px;min-height:60px;font-size:18px}
 
 /* Sideways phones and wide screens: person on the left, floor on the right */
 @media(min-width:900px),(orientation:landscape) and (max-height:520px){

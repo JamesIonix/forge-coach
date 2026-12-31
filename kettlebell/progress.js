@@ -1,4 +1,4 @@
-// Progress: four weeks of chalk marks, one small chart per exercise, weight and waist.
+// Progress: four weeks of chalk marks, one small chart per exercise, and weight.
 import { EX } from './data.js';
 import { amount, addDays, day, isWork, lifted, order } from './engine.js';
 import { S, save, logs, put, status } from './store.js';
@@ -39,16 +39,16 @@ export function progressHTML(state) {
   return `<header><h1>Progress</h1><p class="lead">${thisWeek()} of 14 sessions this week.${kg ? ` ${kg.toLocaleString('en-GB')} kg lifted so far.` : ''}</p></header>
     <section class="first">${grid}<p class="soft key">Left mark is morning, right is evening.</p></section>
     <section><h2>Exercises</h2>${charts || '<p>Your first session will show here.</p>'}${list.some(x => x.p.length > 1) ? '<p class="soft key">Each bar is one session, everything you did in it. Tap a bar to read it.</p>' : ''}${list.length > 5 ? `<button class="quiet" id="rest">Show all ${list.length} exercises</button>` : ''}</section>
-    <section><h2>Weight and waist</h2>${body.length ? '' : '<p>Once a week is plenty. Measure your waist at the belly button.</p>'}${chart('kg', 'Weight', 'kg')}${chart('waist', 'Waist', 'cm')}
-      <form id="body" novalidate><div><label for="kg">Weight, kg</label><input id="kg" inputmode="decimal" autocomplete="off"></div><div><label for="waist">Waist, cm</label><input id="waist" inputmode="decimal" autocomplete="off"></div><button class="plain">Save</button></form><p class="bad" id="err" role="alert"></p></section>
+    <section><h2>Weight</h2>${body.some(b => b.kg) ? '' : '<p>Once a week is plenty. Same day, before breakfast.</p>'}${chart('kg', 'Weight', 'kg')}
+      <form id="body" novalidate><div><label for="kg">Weight, kg</label><input id="kg" inputmode="decimal" autocomplete="off"></div><button class="plain">Save</button></form><p class="bad" id="err" role="alert"></p></section>
     <section><button class="line" data-setup><span><b>Setup</b><span class="soft ${status.bad ? 'bad' : ''}">${esc(S.token ? status.text || 'GitHub key and kettlebell' : 'Not connected to your coach yet')}</span></span><i class="chev"></i></button></section>`;
 }
 export function bindProgress(redraw) {
   all('#view figure').forEach(f => { const say = $('.say', f); on(f, '[data-say]', h => say.textContent = h.dataset.say); all('[data-say]', f).forEach(h => h.onpointerenter = () => say.textContent = h.dataset.say); });
   const more = $('#rest'); if (more) more.onclick = () => { all('.more').forEach(f => f.hidden = false); more.remove(); };
   $('#body').onsubmit = e => {
-    e.preventDefault(); const read = q => parseFloat($(q).value.replace(',', '.')), kg = read('#kg'), w = read('#waist'), okK = kg > 30 && kg < 300, okW = w > 40 && w < 250;
-    if (($('#kg').value && !okK) || ($('#waist').value && !okW) || (!okK && !okW)) { $('#err').textContent = 'Enter your weight in kg, your waist in cm, or both.'; return; }
-    const name = `${today()}-body`; put(name, { ...(S.logs[name] || {}), v: 1, type: 'body', date: today(), ...(okK ? { kg } : {}), ...(okW ? { waist: w } : {}) }); save(); redraw();
+    e.preventDefault(); const read = q => parseFloat($(q).value.replace(',', '.')), kg = read('#kg');
+    if (!(kg > 30 && kg < 300)) { $('#err').textContent = 'Enter your weight in kg.'; return; }
+    const name = `${today()}-body`; put(name, { ...(S.logs[name] || {}), v: 1, type: 'body', date: today(), kg }); save(); redraw();
   };
 }
