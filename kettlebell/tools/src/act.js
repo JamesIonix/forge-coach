@@ -77,6 +77,8 @@ export class Director {
   }
   // exactly n reps, the first one starting lead seconds after t0
   reps(mv, n, t0, t) {
+    // Only the number changed: he carries on exactly as he is and stops at the new end.
+    if (this.mode === 'reps' && this.mv === mv && Math.abs(this.t0 - t0) < .08 && t < this.end) { const old = this.end; this.end = this.t0 + (mv.intro ? mv.intro.dur : 0) + n * (mv.rep || mv.dur); this.set([...this.list.filter(e => e.at < old - 1e-6), ...this.after(mv, this.end)]); return { fade: false }; }
     const L = mv.intro ? mv.intro.dur : 0, rep = mv.rep || mv.dur, end = t0 + L + n * rep, same = this.mv === mv && this.mode && this.mode !== 'rest', loop = this.loopOf(mv), intro = L && this.introOf(mv); let fade = !same, list = []; const from = same ? this.carry(t) : null;
     this.begin('reps', mv, t0); this.bell = null; this.end = end;
     const run = x => (x < L ? intro(x) : loop(x - L)), s = Math.max(t, t0), join = same ? Math.min(.45, rep * .25) : 0, off = s - t0;

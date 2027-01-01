@@ -56,8 +56,8 @@ export function state(logs, date) {
       const before = t[id];
       // An easy day or a coach change never inflates the target.
       if (it.target.reps < before.reps && (j === 'up' || j === 'up2')) continue;
-      // If every set beat the target, build from what he really did.
-      const e = EX[id], low = it.done.length >= it.target.sets ? Math.min(...it.done) : 0;
+      // If he did more than the target, build from what he really did: his average set, but no more than two steps above his lowest.
+      const e = EX[id], low = it.done.length >= it.target.sets ? Math.min(Math.min(...it.done) + 2 * e.step, Math.floor(it.done.reduce((a, b) => a + b, 0) / it.done.length)) : 0;
       const from = j === 'up' || j === 'up2' ? { ...before, reps: Math.max(before.reps, Math.min(low, e.hi, before.reps + 6 * e.step)) } : before;
       t[id] = move(id, from, j === 'up2' && it.target.sets < before.sets ? 'up' : j);
       if (d === Object.keys(byDay).sort().at(-1) && (t[id].sets !== before.sets || t[id].reps !== before.reps)) notes.push({ ex: id, from: before, to: t[id], why: j });

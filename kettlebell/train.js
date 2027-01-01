@@ -28,11 +28,13 @@ export const training = () => !root.hidden;
 // Logs
 export function record(l) {
   const { i, now, at, feel, notes, ...rec } = l;
-  return { ...rec, items: l.items.filter(x => x.done.length || x.pain), feel: feel || 'okay', notes: (notes || '').trim(), finished: at || new Date().toISOString() };
+  return { ...rec, items: l.items.filter(x => x.done.length || x.pain).map(({ aim, ...x }) => x), feel: feel || 'okay', notes: (notes || '').trim(), finished: at || new Date().toISOString() };
 }
 export function commit(l) { const r = record(l); if (!r.items.length) return false; put(`${l.date}-${l.slot}`, r); return true; }
 // A session left open on another day is saved as it stands, never thrown away.
 export function rescue() { if (S.live && S.live.date !== today() && !training()) { commit(S.live); S.live = null; save(); } }
+// The number for his next set: the plan, or what he changed it to. A change lasts for the rest of that exercise today.
+const aim = it => it.aim ?? it.target.reps;
 const keep = () => { L().at = new Date().toISOString(); save(); };
 
 async function awake() {
@@ -65,11 +67,11 @@ function exit() { clearInterval(timer); timer = null; sleep(); unlook(); root.hi
 function settle(untouched) {
   const m = n();
   if (m.mode === 'finish') return draw();
-  if (!auto()) { if (m.mode === 'learn') delete m.end; else if (['reps', 'paused'].includes(m.mode) || (m.mode === 'ready' && EX[item().ex].kind !== 'hold')) return to('set', { side: EX[item().ex].kind === 'hold' ? m.side : 0, part: m.part, val: item().target.reps }); return draw(); }
+  if (!auto()) { if (m.mode === 'learn') delete m.end; else if (['reps', 'paused'].includes(m.mode) || (m.mode === 'ready' && EX[item().ex].kind !== 'hold')) return to('set', { side: EX[item().ex].kind === 'hold' ? m.side : 0, part: m.part, val: aim(item()) }); return draw(); }
   if (m.mode === 'learn') { if (untouched) delete m.end; else if (!m.end) Object.assign(m, { end: Date.now() + LEARN * 1000, len: LEARN }); return draw(); }
   if (m.mode === 'rest') { if (!m.end || m.end > Date.now() || asking()) return draw(); if (ended(item())) L().i++; return enter(false, untouched); }
   if (walking()) return draw();
-  const o = { side: m.side || 0, part: m.part || 0, val: item().target.reps };
+  const o = { side: m.side || 0, part: m.part || 0, val: aim(item()) };
   return untouched ? to('paused', o) : getReady(AGAIN, o);
 }
 const walking = () => n()?.mode === 'hold' && n().val > 120;
@@ -96,7 +98,7 @@ const to = (mode, o = {}) => { const from = level(); L().now = { mode, ...o }; k
 const known = id => (S.taught || []).includes(id) || logs().some(l => isWork(l) && l.date !== today() && l.items.some(i => i.ex === id && i.done.length));
 function enter(skipLearn, wait) {
   const l = L(); if (l.i >= l.items.length) return finish();
-  const it = item(), o = { side: 0, part: 0, val: it.target.reps };
+  const it = item(), o = { side: 0, part: 0, val: aim(it) };
   if (!skipLearn && !it.done.length && !known(it.ex)) return to('learn', auto() && !wait ? { end: Date.now() + LEARN * 1000, len: LEARN } : {});
   if (!auto()) return to('set', o);
   if (wait) return to('paused', o);
@@ -108,6 +110,12 @@ function begin() {
   if (e.kind === 'hold') to('hold', { ...o, end: Date.now() + m.val * 1000, len: m.val });
   else { const t = tempo(item().ex), len = t.lead + t.rep * m.val; to('reps', { ...o, ...t, end: Date.now() + len * 1000, len }); }
   awake();
+}
+const rep = m => Math.max(0, Math.min(m.val, Math.floor((m.len - (m.end - Date.now()) / 1000 - m.lead) / m.rep) + 1));
+// More or fewer reps while the set is running. The count carries on from where it is.
+function change(d) {
+  const m = n(), v = Math.max(1, rep(m), m.val + d), more = (v - m.val) * m.rep; if (v === m.val) return;
+  item().aim = m.val = v; m.end += more * 1000; m.len += more; cue('tap'); keep(); draw();
 }
 // The set is done: counted to the end, or he said so.
 function counted() {
@@ -179,7 +187,7 @@ function tick() {
 }
 function held(got) {
   const m = n(), it = item(); cue('end'); flash();
-  if (EX[it.ex].sides > 1 && !m.side) return to('ready', { side: 1, part: got, val: it.target.reps, end: Date.now() + SWAP * 1000, len: SWAP });
+  if (EX[it.ex].sides > 1 && !m.side) return to('ready', { side: 1, part: got, val: aim(it), end: Date.now() + SWAP * 1000, len: SWAP });
   did(EX[it.ex].sides > 1 ? Math.min(m.part, got) : got); awake();
 }
 const flash = () => { const f = $('.floor', root); f.classList.remove('flash'); void f.offsetWidth; f.classList.add('flash'); };
@@ -206,7 +214,7 @@ function paintTime(left) {
   const b = $('.edge i', root); if (b) b.style.transform = `scaleX(${Math.max(0, (n().end - Date.now()) / 1000 / n().len)})`;
 }
 function paintCount() {
-  const m = n(), gone = m.len - (m.end - Date.now()) / 1000 - m.lead, k = Math.max(0, Math.min(m.val, Math.floor(gone / m.rep) + 1)), o = $('output', root);
+  const m = n(), gone = m.len - (m.end - Date.now()) / 1000 - m.lead, k = rep(m), o = $('output', root);
   follow(gone + m.lead, m.rep, m.lead);
   if (o && o.textContent !== String(k)) {
     const first = !o.textContent; o.textContent = k; if (k > 1) cue('tick');
@@ -233,8 +241,8 @@ function draw() {
   } else if (m.mode === 'set') {
     box.innerHTML = `${head}<div class="count">${hold ? '' : '<button data-d="-1" aria-label="One less">−</button>'}<div><output>${clock(m.val)}</output><span>${hold ? (m.val > 120 ? 'minutes' : 'seconds') + side : two ? 'reps each side' : 'reps'}</span></div>${hold ? '' : '<button data-d="1" aria-label="One more">+</button>'}</div>
       <button class="go">${hold ? (m.side ? 'Start left side' : 'Start') : 'Done'}</button>${quiet([['skip', 'Skip'], ['hurt', 'It hurts']])}`;
-    on(box, '[data-d]', b => { m.val = Math.max(0, m.val + +b.dataset.d); $('output', box).textContent = m.val; keep(); });
-    $('.go', box).onclick = () => { unlock(); hold ? to('ready', { side: m.side, part: m.part, val: it.target.reps, end: Date.now() + GET_READY * 1000, len: GET_READY }) : did(m.val); };
+    on(box, '[data-d]', b => { m.val = Math.max(0, m.val + +b.dataset.d); if (m.val >= it.target.reps) it.aim = m.val; else delete it.aim; $('output', box).textContent = m.val; keep(); });
+    $('.go', box).onclick = () => { unlock(); hold ? to('ready', { side: m.side, part: m.part, val: aim(it), end: Date.now() + GET_READY * 1000, len: GET_READY }) : did(m.val); };
   } else if (m.mode === 'ready' || m.mode === 'hold') {
     const r = m.mode === 'ready', long = m.val > 120; armed = 0;
     box.innerHTML = `${head}<div class="count"><div><output></output><span>${r ? (m.side ? 'Swap to your left side' : 'Get ready') : (long ? 'minutes' : 'seconds') + side}</span></div></div>
@@ -275,7 +283,9 @@ function drawAuto(box, head, top) {
     $('.go,.plain', box).onclick = learnt;
   } else if (m.mode === 'ready') panel(!m.side ? `Get ready for ${whole}` : e.swap || e.bell ? 'Change hands' : 'Now your left side', 'Start now').onclick = begin;
   else if (m.mode === 'paused') { panel((turns ? `${whole.replace(' each side', '')}${side}` : whole), 'Carry on', true).onclick = () => { unlock(); resume(); }; const o = $('output', box); o.textContent = 'Paused'; o.className = 'word'; }
-  else if (m.mode === 'reps') { panel(`of ${m.val}${e.sides > 1 && !turns ? ' each side' : side}`, 'Done').onclick = counted; $('output', box).textContent = ''; }
+  else if (m.mode === 'reps') { panel(`of ${m.val}${e.sides > 1 && !turns ? ' each side' : side}`, 'Done').onclick = counted; $('output', box).textContent = '';
+    // Both sides get the same number, so it can only change on the first.
+    if (!m.side) { $('.count', box).insertAdjacentHTML('afterbegin', '<button data-r="-1" aria-label="One rep fewer">−</button>'); $('.count', box).insertAdjacentHTML('beforeend', '<button data-r="1" aria-label="One rep more">+</button>'); on(box, '[data-r]', b => change(+b.dataset.r)); } }
   else if (m.mode === 'hold') {
     armed = 0; const b = panel((long ? 'minutes' : 'seconds') + side, 'Stop');
     b.onclick = () => {
@@ -283,13 +293,14 @@ function drawAuto(box, head, top) {
       held(Math.max(0, m.val - Math.ceil((m.end - Date.now()) / 1000)));
     };
   } else if (m.mode === 'rest') {
-    const next = upNext(), ask = asking(), same = next === it, last = it.done.length - 1, unit = hold ? 'seconds' : e.sides > 1 ? 'each side' : 'reps done', step = hold ? e.step : 1;
+    const next = upNext(), ask = asking(), same = next === it, last = it.done.length - 1, more = same && !it.pain && it.target.reps <= 120, unit = hold ? more ? 'last set' : 'seconds' : e.sides > 1 ? more ? 'last set' : 'each side' : more ? 'last set' : 'reps done', step = hold ? e.step : 1;
     const what = it.pain && !it.warm ? 'You will not see this one for a few days.' : !next ? 'That was the last one' : same ? `Next: set ${it.done.length + 1} of ${sets}` : `Next: ${EX[next.ex].name.toLowerCase()}`;
     box.innerHTML = `${top(it.pain ? 'Noted' : m.end && !m.over ? 'Rest' : 'Well done', what, sets > 1 ? tally(it.done.length, sets, it.pain || m.seen ? -1 : last) : '', '')}
-      <div class="count split"><div>${m.end && !m.over ? '<output></output>' : ''}</div>${last >= 0 && !it.pain ? `<div class="did"><button data-d="${-step}" aria-label="Fewer">−</button><p><b>${it.done[last]}</b><span>${unit}</span></p><button data-d="${step}" aria-label="More">+</button></div>` : ''}</div>
+      <div class="count split"><div>${m.end && !m.over ? '<output></output>' : ''}</div>${last >= 0 && !it.pain ? `<div class="nums">${more ? `<div class="did next"><button data-n="${-step}" aria-label="Fewer in the next set">−</button><p><b>${aim(it)}</b><span>next set</span></p><button data-n="${step}" aria-label="More in the next set">+</button></div>` : ''}<div class="did"><button data-d="${-step}" aria-label="Did fewer">−</button><p><b>${it.done[last]}</b><span>${unit}</span></p><button data-d="${step}" aria-label="Did more">+</button></div></div>` : ''}</div>
       ${ask ? `<p class="ask">${hold ? 'How many seconds more could you hold?' : 'How many more could you have done?'}</p><div class="five">${[0, 1, 2, 3, 4].map(k => `<button data-left="${k}">${hold ? k * 5 : k}${k === 4 ? '+' : ''}</button>`).join('')}</div>` : `<button class="${next ? 'plain' : 'go'}">${next ? 'Skip rest' : 'Finish'}</button>`}
       ${quiet([it.pain && ['undo', 'Undo'], m.end && !m.over && ['more', '+15 seconds'], !it.pain && ['hurt', 'It hurt']])}`;
-    on(box, '[data-d]', b => { it.done[last] = Math.max(0, it.done[last] + +b.dataset.d); $('.did b', box).textContent = it.done[last]; cue('tap'); keep(); });
+    on(box, '[data-d]', b => { it.done[last] = Math.max(0, it.done[last] + +b.dataset.d); $('.did:not(.next) b', box).textContent = it.done[last]; cue('tap'); keep(); });
+    on(box, '[data-n]', b => { it.aim = Math.max(step, aim(it) + +b.dataset.n); $('.next b', box).textContent = it.aim; cue('tap'); keep(); });
     on(box, '[data-left]', b => { it.left = +b.dataset.left; it.effort = it.left > 3 ? 'easy' : it.left > 1 ? 'right' : 'hard'; cue('tap'); if (!next || m.over) return onward(); keep(); draw(); });
     if ($('.go,.plain', box)) $('.go,.plain', box).onclick = onward;
     m.seen = 1;
