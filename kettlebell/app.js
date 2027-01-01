@@ -1,7 +1,7 @@
 import { EX } from './data.js';
 import { planDay, amount, addDays, day, isWork, between } from './engine.js';
 import { S, save, logs, put, sync, status } from './store.js';
-import { $, all, on, esc, today, thumb, look, unlook, tally, thisWeek, level, slide, sheet, onBack, exercise } from './ui.js';
+import { $, all, on, esc, today, thumb, look, unlook, tally, thisWeek, level, slide, sheet, open, close, onBack, exercise, calm } from './ui.js';
 import { start, training, rescue, wake, hide, leave } from './train.js';
 import { progressHTML, bindProgress } from './progress.js';
 
@@ -9,24 +9,41 @@ const view = $('#view'), dock = $('#dock'), act = $('#act');
 const long = d => day(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 const plan = (d = today()) => planDay(logs(), d, { bell: S.hasBell ? S.bell : 0, overrides: S.coach?.overrides || [], gym: S.gym === d || logs().some(l => l.type === 'gym' && l.date === d) });
 const done = (d, slot) => S.logs[`${d}-${slot}`];
-let tab = 'today', reopening = false;
+const dateline = d => `<div class="date"><p class="soft">${long(d)}</p><button class="quiet" id="week">Next 7 days</button></div>`;
+let tab = 'today', reopening = false, turn = 0;
 
 // button: the one action, held in the dock where the thumb is.
 function paint(html, button = '', fresh, from = level()) {
   unlook(); view.innerHTML = html; act.innerHTML = button; document.body.classList.toggle('first', !S.ready);
   all('nav button').forEach(b => b.dataset.go === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  if (fresh) { scrollTo(0, 0); view.focus({ preventScroll: true }); view.classList.remove('in'); void view.offsetWidth; view.classList.add('in'); }
+  if (fresh) { scrollTo(0, 0); view.focus({ preventScroll: true }); view.animate?.(calm() ? [] : [{ opacity: 0, transform: `translateX(${18 * turn}px)` }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }); turn = 0; }
   slide(from, dock);
   on(document, '#view [data-ex]', e => exercise(e.dataset.ex, () => tab === 'today' && stage()));
   on(document, '[data-start]', e => { unlook(); start(e.dataset.start, plan(), f => { go('today', f); sync().then(refresh); }, reopening); });
-  on(document, '[data-setup]', () => setup());
+  on(document, '[data-setup]', () => setup()); on(document, '#week', week);
 }
 const stage = () => { const s = $('#view .stage'); if (s) look(s, s.dataset.show); };
 
+// On the floor he needs less wall above him.
+const LOW = ['catcow', 'deadbug', 'bridge', 'birddog', 'plank', 'sideplank', 'pushup', 'hamstring', 'cobra', 'childpose', 'threadneedle', 'floorpress'];
+// '3 × 8' and the small print that goes with it
+const size = (ex, sets, reps) => ex === 'walk' ? ['20', 'min'] : [`${sets > 1 ? `${sets} × ` : ''}${reps}`, EX[ex].kind === 'hold' ? 'sec' : sets > 1 ? '' : 'reps'];
 const row = (i, changes = []) => {
-  const c = changes.find(x => x.ex === i.ex && x.to.sets === i.sets && x.to.reps === i.reps);
-  return `<li><button data-ex="${i.ex}">${thumb(i.ex)}<span><b>${EX[i.ex].name}</b><span class="soft">${amount(i.ex, i.sets, i.reps)}${c ? `, was ${amount(i.ex, c.from.sets, c.from.reps).replace(' each side', '')}` : ''}</span></span></button></li>`;
+  const c = changes.find(x => x.ex === i.ex && x.to.sets === i.sets && x.to.reps === i.reps), [n, u] = size(i.ex, i.sets, i.reps);
+  return `<li><button data-ex="${i.ex}">${thumb(i.ex)}<span><b>${EX[i.ex].name}</b><span class="soft">${[EX[i.ex].sides > 1 ? 'each side' : '', c ? `was ${size(i.ex, c.from.sets, c.from.reps)[0]}` : ''].filter(Boolean).join(', ')}</span></span><span class="big">${n}<small>${u}</small></span></button></li>`;
 };
+// Main exercises get a row each. The stretches at the end share one line.
+function rows(items, changes) {
+  const main = items.filter(i => !EX[i.ex].stretch), end = main.some(i => !EX[i.ex].easy) ? items.filter(i => EX[i.ex].stretch) : [];
+  return `<ul class="rows">${(end.length ? main : items).map(i => row(i, changes)).join('')}</ul>${end.length ? `<p class="then">Then stretches: ${end.map(i => EX[i.ex].name.toLowerCase().replace(/ stretch$/, '')).join(', ')}.</p>` : ''}`;
+}
+// The next seven days, as the plan stands now.
+function week() {
+  const d = today(), names = p => [...new Set(p.items.filter(i => !i.warm && !i.cool).map(i => EX[i.ex].name.replace(/^Kettlebell |^Bodyweight /, '').toLowerCase()))].filter((x, i, a) => a.length < 3 || x !== 'cat and cow').slice(0, 5).join(', ');
+  const list = Array.from({ length: 7 }, (_, n) => { const x = addDays(d, n), p = plan(x), slot = (s, t) => { const ok = done(x, s), what = names(p[s]); return `<p class="${ok ? 'ok' : ''}"><span>${t}</span><b>${ok?.name || p[s].name}</b>${ok ? '<span class="soft">Done</span>' : what && s === 'am' && p[s].key !== 'walk' ? `<span class="soft">${what}</span>` : ''}</p>`; };
+    return `<li><h2>${n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : day(x).toLocaleDateString('en-GB', { weekday: 'long' })}</h2>${slot('am', 'Morning')}${slot('pm', 'Evening')}</li>`; }).join('');
+  open(`<div class="body"><h1 tabindex="-1">Next 7 days</h1><ul class="ahead">${list}</ul></div><div class="floor"><button class="plain">Close</button></div>`, 'page'); $('.plain', sheet).onclick = close; $('h1', sheet).focus({ preventScroll: true });
+}
 function coachSays(p) {
   const c = S.coach, out = [], age = c?.message ? between(c.date, today()) : 9;
   if (age === 0 || age === 1) out.push(c.message);
@@ -41,9 +58,9 @@ function showToday(fresh, from) {
   const slot = live ? live.slot : am && pm ? null : am ? 'pm' : pm ? 'am' : late ? 'pm' : 'am';
   if (!slot) {
     const n = plan(addDays(d, 1));
-    return paint(`<header><p class="soft">${long(d)}</p><h1>Both done</h1><p class="lead">Eat well and sleep. Tomorrow is adjusted from what you logged today.</p></header>
+    return paint(`<header class="today">${dateline(d)}<h1>Both done</h1><p class="lead">Eat well and sleep. Tomorrow is adjusted from what you logged today.</p></header>
       <div class="week">${tally(thisWeek(), 14)}<p class="soft">${thisWeek()} of 14 this week</p></div>
-      <section><h2>Tomorrow morning: ${n.am.name}</h2><ul class="rows">${n.am.items.filter(i => !i.warm).map(i => row(i, n.changes)).join('')}</ul></section>${trouble()}`, '', fresh, from);
+      <section><h2>Tomorrow morning, ${n.am.name.toLowerCase().replace(/ ([a-d])$/, x => x.toUpperCase())}</h2>${rows(n.am.items.filter(i => !i.warm), n.changes)}</section>${trouble()}`, '', fresh, from);
   }
   const s = p[slot], other = slot === 'am' ? 'pm' : 'am', When = { am: 'Morning', pm: 'Evening' }, main = s.items.filter(i => !i.warm), items = live ? live.items.filter(i => !i.warm).map(i => ({ ex: i.ex, sets: i.target.sets, reps: i.target.reps })) : main;
   const early = !live && slot === 'pm' && am && !late, hero = (items.find(i => EX[i.ex].bell) || items[0]).ex, says = live ? '' : coachSays(p);
@@ -51,10 +68,10 @@ function showToday(fresh, from) {
   const title = early ? 'Morning done' : live ? live.name : s.name;
   const lead = live ? `Stopped at ${EX[live.items[at].ex].name.toLowerCase()}, ${at + 1} of ${live.items.length}` : early ? `${s.name} this evening, ${s.minutes} minutes` : `${When[slot]}, ${s.minutes} minutes${s.items.some(i => i.warm) ? ' with warm-up' : ''}`;
   const button = live ? `<button class="go" data-start="${slot}">Carry on</button>` : early ? `<button class="plain" data-start="pm">Start evening early</button>` : `<button class="go" data-start="${slot}">Start</button>`;
-  paint(`<header><p class="soft">${long(d)}</p><h1>${title}</h1><p class="lead">${lead}</p></header>
-    <div class="stage" data-show="${hero}"></div>
+  paint(`<header class="today">${dateline(d)}<h1>${title}</h1><p class="lead">${lead}</p></header>
+    <div class="stage${LOW.includes(hero) ? ' low' : ''}" data-show="${hero}"></div>
     ${says ? `<div class="says">${says}</div>` : ''}
-    <ul class="rows">${items.map(i => row(i, live ? [] : p.changes)).join('')}</ul>
+    ${rows(items, live ? [] : p.changes)}
     ${live || early ? '' : `<div class="line"><span><b>${When[other]}: ${done(d, other)?.name || p[other].name}</b><span class="soft">${done(d, other) ? 'Done' : `${p[other].minutes} minutes`}</span></span>${done(d, other) ? '' : `<button class="quiet" data-start="${other}">Do it now</button>`}</div>`}
     ${am || pm || live ? '' : `<button class="line" id="gym" role="switch" aria-checked="${S.gym === d}"><span><b>Gym day</b><span class="soft">${S.gym === d ? 'Only stretching here today' : 'Swaps today to stretching'}</span></span><i class="switch"></i></button>`}${trouble()}`, button, fresh, from);
   stage();
@@ -68,7 +85,7 @@ function showMoves(fresh, from) {
   paint(`<header><h1>Exercises</h1></header>${g.map(([n, l]) => `<section><h2>${n}</h2><ul class="wall">${l.map(i => `<li><button data-ex="${i}">${thumb(i)}<b>${EX[i].name}</b></button></li>`).join('')}</ul></section>`).join('')}`, '', fresh, from);
 }
 function showProgress(fresh, from) {
-  paint(progressHTML(plan(addDays(today(), 1)).state), '', fresh, from); bindProgress(async () => {
+  paint(progressHTML(), '', fresh, from); bindProgress(async () => {
     showProgress(); const say = (t, bad) => { const e = $('#err'); if (e) { e.textContent = t; e.className = bad ? 'bad' : 'soft'; } };
     say('Saved. Sending to your coach.'); const ok = await sync(); if (tab !== 'progress' || training()) return;
     showProgress(); say(ok ? 'Saved and sent to your coach.' : `Saved on this phone, not sent. ${status.text}`, !ok);
@@ -104,7 +121,8 @@ function setup() {
   };
 }
 
-const go = (t, from) => { tab = t; ({ today: showToday, moves: showMoves, progress: showProgress })[t](true, from); };
+const TABS = ['today', 'moves', 'progress'];
+const go = (t, from) => { turn = Math.sign(TABS.indexOf(t) - TABS.indexOf(tab)); tab = t; ({ today: showToday, moves: showMoves, progress: showProgress })[t](true, from); };
 all('nav button').forEach(b => b.onclick = () => go(b.dataset.go));
 const idle = () => S.ready && !training() && !sheet.open && !$('#st');
 let seen = today();

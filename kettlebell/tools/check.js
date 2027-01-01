@@ -5,7 +5,7 @@ import { v, ap, D2R } from './src/rig.js';
 import { BELL, bellR } from './src/bell.js';
 import { tempo, ids } from '../figure.js';
 import { EX } from '../data.js';
-const b = readFileSync(process.env.BIN || new URL('../body.bin', import.meta.url)), S = new Solver(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), R = S.rig, B = S.body;
+const b = readFileSync(process.env.BIN || '/home/claude/forge-coach/kettlebell/body.bin' || new URL('../body.bin', import.meta.url)), S = new Solver(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), R = S.rig, B = S.body;
 const pick = process.argv[2] ? process.argv[2].split(',') : Object.keys(S.moves), detail = process.argv.includes('-v');
 const seg = [['pelvis', 'spine2', .16], ['spine2', 'chest', .13], ['chest', 'neck', .21], ['head', 'head', .08], ...['L', 'R'].flatMap(s => [['uarmB.' + s, 'farmA.' + s, .028], ['farmA.' + s, 'hand.' + s, .016], ['hand.' + s, 'f31.' + s, .006], ['thighB.' + s, 'shin.' + s, .10], ['shin.' + s, 'foot.' + s, .0465], ['foot.' + s, 'toe.' + s, .0145]])];
 const isHand = B.meta.names.map(n => /^(hand|f\d)/.test(n)), handV = new Uint8Array(B.n); for (let i = 0; i < B.n; i++) { let w = 0; for (let k = 0; k < 4; k++) if (isHand[B.ji[i * 4 + k]]) w += B.jw[i * 4 + k]; handV[i] = w > 90 ? 1 : 0; }

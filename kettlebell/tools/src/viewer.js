@@ -1,5 +1,5 @@
 // The live 3D viewer. figure.js loads this bundle on the first mount. One renderer and one WebGL context for the whole app.
-import { Quaternion, Vector3 } from 'three';
+import { Director } from './act.js';
 import { Solver, Stage, makeRenderer } from './stage.js';
 const DATA = new URL('./body.bin', import.meta.url);
 let solver, stage, canvas, renderer, owner = null, raf = 0, ready = null;
@@ -14,57 +14,52 @@ function context() {
   canvas.addEventListener('webglcontextrestored', () => { lost = false; owner?.ok(); });
 }
 let lost = false;
+// Slow phone: first fewer pixels, then a simpler light. Measured on real frames. If a step brings nothing, the screen itself is slow (battery saver) and the step is taken back.
+const STEP = [[2.5, 1.5e6], [2, 9e5], [1.5, 6e5], [1.2, 4e5]]; let level = 0, times = [], skip = 12, before = 0, fixed = false;
+function measure(ms) {
+  if (fixed || ms > 400) return false; if (skip > 0) { skip--; return false; } times.push(ms); if (times.length < 36) return false; const m = times.sort((a, b) => a - b)[18]; times = []; 
+  if (before && m > before * .88) { level--; before = 0; fixed = true; stage.quality(level); return true; }
+  before = 0; if (m < 29 || level > 2) return false; before = m; level++; skip = 6; stage.quality(level); return true;
+}
 export const alive = () => !!owner;
 
-// Deformed frames are worked out once, stored as 16 bit positions and 8 bit normals, and blended between.
-class Cache {
-  constructor(mv, intro) {
-    this.mv = mv; this.intro = intro; this.dur = intro ? mv.intro.dur : mv.dur; this.n = Math.max(2, Math.round(this.dur * (intro ? mv.intro.fps : mv.fps))); this.f = new Array(this.n + (intro ? 1 : 0)); // a loop wraps, the start does not
-    const N = solver.body.n; this.p = new Float32Array(N * 3); this.q = new Float32Array(N * 3); this.bp = new Vector3(); this.bq = new Quaternion();
-  }
-  at(i) { return this.intro ? Math.max(0, Math.min(this.n, i)) : ((i % this.n) + this.n) % this.n; }
-  get(i) {
-    i = this.at(i); let c = this.f[i]; if (c) return c; const s = solver.frame(this.mv, i / this.n * this.dur, this.intro), N = s.p.length, p = new Int16Array(N), n = new Int8Array(N), R = solver.rig;
-    for (let k = 0; k < N; k++) { p[k] = Math.round(s.p[k] * 12000); n[k] = Math.round(s.n[k] * 127); } return (this.f[i] = { p, n, b: R.bq && { p: R.bp.clone(), q: R.bq.clone() } });
-  }
-  show(t) {
-    const x = this.intro ? Math.max(0, Math.min(1, t / this.dur)) * this.n : ((t / this.dur) % 1 + 1) % 1 * this.n, i = Math.floor(x), w = x - i, a = this.get(i), b = this.get(i + 1), { p, q } = this, k = (1 - w) / 12000, m = w / 12000;
-    for (let j = 0; j < p.length; j++) { p[j] = a.p[j] * k + b.p[j] * m; q[j] = a.n[j] * (1 - w) + b.n[j] * w; }
-    stage.upload(p, q); if (a.b) stage.bellAt(this.bp.lerpVectors(a.b.p, b.b.p, w), this.bq.slerpQuaternions(a.b.q, b.b.q, w)); else stage.bellAt(null, null); stage.tread(t);
-  }
-  ahead(t, ms) { // work on the frames that come next, a few milliseconds at a time; true when all are there
-    const s = performance.now(), i = Math.floor(t / this.dur * this.n) + 2, n = this.f.length; for (let k = 0; k < n; k++) { const j = this.intro ? i + k : this.at(i + k); if (this.intro && j > this.n) return true; if (this.f[j]) continue; if (performance.now() - s > ms) return false; this.get(j); } return true;
-  }
-}
 
 export function attach(el, id, opts, hooks) {
-  let playing = true, rate = 1, acc = 0, since = performance.now(), t = 0, last = 0, seen = true, dead = false, cache = null, intro = null, shown = null, yaw = 0, pitch = 0, vy = 0, w = 0, h = 0, dirty = true, flipped = false, back = 0, bad = false;
+  let playing = true, rate = 1, gap = 0, stopped = 0, last = 0, seen = true, dead = false, yaw = 0, pitch = 0, vy = 0, w = 0, h = 0, dirty = true, flipped = false, back = 0, bad = false, was = null;
+  let act = null, view = null, old = null, moved = 0, ghost = null, key = null;
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(e => { seen = e[e.length - 1].isIntersecting; wake(); }, { rootMargin: '40px' }) : null, ro = new ResizeObserver(() => { dirty = true; wake(); });
   const me = { fail() { bad = true; cancelAnimationFrame(raf); raf = 0; hooks.fail(); }, ok() { bad = false; dirty = true; hooks.ready(); wake(); }, steal() { api.destroy(true); } };
-  // Position in seconds since the exercise was shown. It follows the clock, not the frames, so the app can count in step even when drawing is slow or off screen.
-  const pos = () => acc + (playing ? (performance.now() - since) / 1000 * rate : 0), hold = () => { acc = pos(); since = performance.now(); };
-  const place = () => { // what to draw now: the start once, then the loop
-    const mv = stage.mv; let p = pos(), d = mv.dur; const L = mv.intro ? mv.intro.dur : 0;
-    if (calm.matches) { if (!mv.rep && d < 4) p *= d / 7.6; if (p < L) { p = mv.intro.keys.filter(k => k <= p + 1e-6).pop(); } else { const q = (p - L) % d; p = L + keysOf(mv).filter(k => k <= q + 1e-6).pop(); } } // only key positions, changing with the count
-    else if (L && p >= L) intro = null; // free the memory
-    return p < L && intro ? [intro, p] : [cache, calm.matches ? p - L : Math.max(0, p - L)];
-  };
+  // His own clock, in seconds: performance.now() less the time spent paused. Nothing depends on how many frames were drawn.
+  const clk = (p = performance.now()) => (playing ? p : Math.min(p, stopped)) / 1000 - gap;
   const wake = () => { if (!raf && !dead && !bad && owner === me) { last = 0; raf = requestAnimationFrame(loop); } };
   const rest = () => dead || bad || document.hidden || !seen;
   function size() {
-    const r = el.getBoundingClientRect(); if (!r.width || !r.height) return false; const dpr = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(1.1e6 / (r.width * r.height)));
-    if (r.width !== w || r.height !== h) { w = r.width; h = r.height; renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); } return true;
+    const r = el.getBoundingClientRect(); if (!r.width || !r.height) return false; const dpr = Math.min(window.devicePixelRatio || 1, STEP[level][0], Math.sqrt(STEP[level][1] / (r.width * r.height)));
+    if (r.width !== w || r.height !== h || dpr !== ratio) { ratio = dpr; w = r.width; h = r.height; renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); } return true;
   }
-  function draw() { stage.frameUp(w / h, stage.yaw * stage.side + yaw, Math.max(-2, Math.min(60, stage.pitch + pitch)), 1.05); renderer.render(stage.scene, stage.cam); }
+  const when = t => { // reduced motion: only key positions, changing with the count
+    if (!calm.matches) return t; const mv = act.mv, p = Math.max(0, t - act.t0), L = mv.intro ? mv.intro.dur : 0, z = act.mode;
+    if (z === 'rest' || z === 'ready') return act.t0 + 6; if (z === 'hold') return Math.min(t, act.end) < act.end ? act.t0 + Math.min(p, (act.end - act.t0) / 2) * 0 + (act.end - act.t0) / 2 : act.end + 6; if (z === 'reps' && t >= act.end) return act.end + 6;
+    if (p < L) return act.t0 + mv.intro.keys.filter(k => k <= p + 1e-6).pop(); const d = mv.dur, slow = !mv.rep && d < 4 ? d / 7.6 : 1, x = (p - L) * slow, n = Math.floor(x / d + 1e-9); return act.t0 + L + (n * d + keysOf(mv).filter(k => k <= x - n * d + 1e-6).pop());
+  };
+  function draw(t) {
+    const Y = stage.yaw * stage.side + yaw, P = Math.max(-2, Math.min(60, stage.pitch + pitch)), v = stage.solveView(w / h, Y, P, 1.05, view); let out = v;
+    if (old) { const k = Math.min(1, (performance.now() - moved) / cam), e = k * k * (3 - 2 * k); if (k >= 1) old = null; else { const o = stage.solveView(w / h, old.yaw * stage.side + yaw, Math.max(-2, Math.min(60, old.pitch + pitch)), 1.05, old); out = { ...v, t: o.t.lerp(v.t, e), c: o.c.lerp(v.c, e), d: o.d + (v.d - o.d) * e, yaw: o.yaw + (v.yaw - o.yaw) * e, pitch: o.pitch + (v.pitch - o.pitch) * e, span: Math.max(o.span, v.span) }; } }
+    stage.aim(out); void t; stage.render(renderer);
+  }
+  // keep a picture of what was there and let it fade away over the new scene
+  function fade() {
+    if (!w || !h || owner !== me || !shown) return; ghost ??= Object.assign(document.createElement('canvas'), { ariaHidden: 'true' }); ghost.width = canvas.width; ghost.height = canvas.height; ghost.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:1';
+    draw(0); ghost.getContext('2d').drawImage(canvas, 0, 0); el.append(ghost); const g = ghost; requestAnimationFrame(() => requestAnimationFrame(() => { g.style.transition = 'opacity .45s ease-in-out'; g.style.opacity = 0; })); clearTimeout(key); key = setTimeout(() => g.remove(), 620);
+  }
+  let shown = false, ratio = 0, cam = 900;
   function loop(now) {
-    raf = 0; if (rest()) return; const dt = last ? Math.min(.1, (now - last) / 1000) : 0; last = now; let turn = false;
+    raf = 0; if (rest()) return; const dt = last ? Math.min(.1, (now - last) / 1000) : 0; if (last && playing && !calm.matches && measure(now - last)) dirty = true; last = now; let turn = !!old;
     if (dirty) { if (!size()) { raf = requestAnimationFrame(loop); return; } }
     if (back) { const k = Math.exp(-dt * 9); yaw *= k; pitch *= k; if (Math.abs(yaw) + Math.abs(pitch) < .1) { yaw = pitch = back = 0; } turn = true; }
     else if (!grab && Math.abs(vy) > 2) { yaw += vy * dt; vy *= Math.exp(-dt * 4); turn = true; }
-    const mv = stage.mv, wasDirty = dirty; dirty = false;
-    const [c, at] = place(), moved = c !== shown || at !== t; if (moved || turn || grab || wasDirty) { c.show(at); draw(); shown = c; t = at; }
-    if (!playing && !turn && !grab) return;
-    if (calm.matches) { if (!turn && !grab) { setTimeout(wake, 60); return; } } else if (c === intro) intro.ahead(at, 5) && cache.ahead(0, 4); else cache.ahead(at % mv.dur, 5);
+    const t = when(clk()), fresh = dirty || t !== was; dirty = false; if (fresh) { act.sample(t); stage.frame(act, t); was = t; } if (fresh || turn || grab) { draw(t); shown = true; }
+    if (!playing && !turn && !grab) return; if (calm.matches && !turn && !grab) { setTimeout(wake, 60); return; }
     raf = requestAnimationFrame(loop);
   }
   // drag to turn; vertical movement is left to the page
@@ -73,17 +68,29 @@ export function attach(el, id, opts, hooks) {
   const move = e => { if (!grab || e.pointerId !== grab.id) return; const dx = e.clientX - grab.x, dy = e.clientY - grab.y, dt = Math.max(1, e.timeStamp - grab.t); grab.far = Math.max(grab.far, Math.hypot(e.clientX - grab.x0, e.clientY - grab.y0)); yaw -= dx * .55; if (e.pointerType === 'mouse') pitch = Math.max(-25, Math.min(45, pitch + dy * .25)); vy = vy * .6 - dx * .55 / dt * 1000 * .4; grab.x = e.clientX; grab.y = e.clientY; grab.t = e.timeStamp; };
   const up = e => { if (!grab || e.pointerId !== grab.id) return; const still = grab.far < 8 && e.type === 'pointerup'; if (e.timeStamp - grab.t > 80) vy = 0; grab = null; if (still) { if (e.timeStamp - tap < 350) { yaw = ((yaw + 540) % 360) - 180; back = 1; tap = 0; } else tap = e.timeStamp; } wake(); };
   const pts = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]], theme = () => { stage.theme(dark.matches); dirty = true; wake(); }, motion = () => { dirty = true; wake(); }, vis = () => wake();
-  const begin = () => { const mv = stage.mv; acc = 0; since = performance.now(); if (mv.intro && !intro) intro = new Cache(mv, true); dirty = true; };
-  const select = x => { const mv = stage.setMove(x); cache = new Cache(mv); intro = shown = null; yaw = pitch = vy = back = 0; begin(); };
-  const api = {
-    show(x) { if (dead) return; id = x; if (!bad) { select(x); wake(); } }, play() { if (!playing) { since = performance.now(); playing = true; } wake(); }, pause() { hold(); playing = false; }, speed(x) { hold(); rate = Math.max(.1, Math.min(3, +x || 1)); },
-    restart() { if (!dead && owner === me) { begin(); wake(); } }, mirror(on) { flipped = !!on; if (!dead && owner === me) { stage.flip(flipped); yaw = -yaw; dirty = true; wake(); } }, time() { return dead || bad || owner !== me ? null : pos(); },
-    destroy(stolen) { if (dead) return; dead = true; cache = intro = shown = null; io?.disconnect(); ro.disconnect(); for (const [n, f] of pts) canvas?.removeEventListener(n, f); dark.removeEventListener('change', theme); calm.removeEventListener('change', motion); document.removeEventListener('visibilitychange', vis); if (owner === me) { owner = null; cancelAnimationFrame(raf); raf = 0; canvas.remove(); } if (stolen) hooks.fail(); },
+  const sceneOf = () => (act.mode === 'rest' ? 'rest' : act.mv.id); let scene = '', cut = null;
+  // after every order: load the props and move the camera when the scene has changed
+  const settle = r => {
+    const k = sceneOf(); if (r.fade) fade(); if (k !== scene) { const prev = view && !r.fade ? { ...view, yaw: stage.yaw, pitch: stage.pitch } : null;
+      if (k === 'rest') { if (r.fade) stage.clearProps(); view = stage.restView(act.bell); stage.yaw = view.yaw; stage.pitch = view.pitch; } else { if (r.fade || stage.mv !== act.mv) stage.setMove(k); view = { pts: stage.pts, center: stage.center, span: stage.span }; stage.yaw = act.mv.cam[0]; stage.pitch = act.mv.cam[1]; }
+      old = prev; moved = performance.now(); { const c = clk(), s = act.list.find(e => !e.busy && e.at > c); cam = r.fade || !s ? 900 : Math.max(900, Math.min(4200, (s.at - c) * 1000)); } scene = k; if (r.fade) yaw = pitch = vy = back = 0; } was = null; dirty = true; wake();
   };
-  api.ready = load().then(() => {
+  const up2 = () => !dead && owner === me && !bad, mv = () => solver.moves[id], order = f => { if (up2()) { rate = 1; settle(f(clk())); } };
+  const api = {
+    show(x) { if (dead) return; id = x; if (up2()) { const c = clk(); cut = { mode: act.mode, mv: act.mv, t: c }; settle(act.show(mv(), c)); if (rate !== 1) act.rate(rate, c); queueMicrotask(() => setTimeout(() => { cut = null; }, 60)); } },
+    play() { if (!playing) { gap += (performance.now() - stopped) / 1000; playing = true; } wake(); }, pause() { if (playing) { stopped = performance.now(); playing = false; } },
+    speed(x) { const r = Math.max(.1, Math.min(3, +x || 1)); if (r === rate && act?.mode === 'show') return; rate = r; if (up2() && act.mode === 'show') act.rate(r, clk()); },
+    restart() { if (up2()) { const c = clk(); act.show(mv(), c); if (rate !== 1) act.rate(rate, c); settle({ fade: false }); } },
+    ready() { order(c => { const from = cut; cut = null; return act.ready(mv(), c, from && from.mv ? from : undefined); }); },
+    reps(n, at) { order(c => act.reps(mv(), Math.max(1, Math.round(n)), at === undefined ? c : clk(at), c)); }, hold(s, at) { order(c => act.hold(mv(), Math.max(1, s), at === undefined ? c : clk(at), c)); }, rest() { order(c => act.rest(c)); },
+    mirror(on) { if (flipped === !!on && up2()) return; flipped = !!on; if (up2()) { if (act.mode === 'rest' || act.mode === 'ready') fade(); stage.flip(flipped); yaw = -yaw; dirty = true; wake(); } },
+    time() { return !up2() ? null : act.mode === 'show' ? (clk() - act.t0) * rate : clk() - act.t0; }, state() { return up2() ? act.mode : ''; }, quality() { return { level, ratio, fixed }; },
+    destroy(stolen) { if (dead) return; dead = true; clearTimeout(key); ghost?.remove(); io?.disconnect(); ro.disconnect(); for (const [n, f] of pts) canvas?.removeEventListener(n, f); dark.removeEventListener('change', theme); calm.removeEventListener('change', motion); document.removeEventListener('visibilitychange', vis); if (owner === me) { owner = null; cancelAnimationFrame(raf); raf = 0; canvas.remove(); } if (stolen) hooks.fail(); },
+  };
+  api.loaded = load().then(() => {
     if (dead) return; context(); if (lost) throw new Error('context lost'); owner?.steal(); owner = me; cancelAnimationFrame(raf); raf = 0; el.append(canvas); canvas.style.pointerEvents = opts.controls ? 'auto' : 'none'; canvas.style.cursor = opts.controls ? 'grab' : '';
     if (opts.controls) for (const [n, f] of pts) canvas.addEventListener(n, f); dark.addEventListener('change', theme); calm.addEventListener('change', motion); document.addEventListener('visibilitychange', vis); io?.observe(el); ro.observe(el);
-    w = h = 0; stage.theme(dark.matches); stage.flip(flipped); select(id); if (size()) { [shown, t] = place(); shown.show(t); draw(); } hooks.ready(); wake();
+    w = h = 0; stage.theme(dark.matches); stage.flip(flipped); act = new Director(solver); const c = clk(); act.show(mv(), c); if (rate !== 1) act.rate(rate, c); settle({ fade: false }); if (size()) { act.sample(c); stage.frame(act, c); draw(c); shown = true; } hooks.ready(); wake();
   });
   return api;
 }

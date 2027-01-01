@@ -5,7 +5,8 @@
 import { EX } from './data.js';
 import { amount, isWork, lifted } from './engine.js';
 import { S, save, logs, put } from './store.js';
-import { tempo, inStep, follow, steady, mirror, $, all, on, esc, clock, today, thisWeek, look, unlook, tally, cue, unlock, level, slide, open, close, sheet, guard, exercise } from './ui.js';
+import { fresh as newBests, reached } from './stats.js';
+import { tempo, act, canRest, follow, steady, bestText, TICK, mirror, $, all, on, esc, calm, clock, today, thisWeek, look, unlook, tally, cue, unlock, level, slide, open, close, sheet, guard, exercise } from './ui.js';
 
 const CUE = {
   deadlift: 'Hips back, flat back, stand tall', swing: 'Snap your hips, loose arms', goblet: 'Chest up, heels down', row: 'Elbow to your back pocket',
@@ -17,10 +18,10 @@ const CUE = {
   hamstring: 'Bent knee is fine, breathe out', figurefour: 'Ankle on thigh, draw it in', calf: 'Back heel down, lean in', chest: 'Shoulder down, turn away',
   squathold: 'Heels down, knees out', threadneedle: 'Arm under, shoulder down', cobra: 'Hips down, elbows bent', butterfly: 'Sit tall, let your knees sink',
 };
-const GET_READY = 3, SWAP = 8, AGAIN = 5, CHANGE = 8, LEARN = 15;
+const GET_READY = 3, SWAP = 8, AGAIN = 5, CHANGE = 8, LEARN = 15, TURN = 10;
 const auto = () => S.auto !== false;
 const root = $('#train');
-let timer = null, lock = null, leaveTo = () => {}, armed = 0, beat = 0;
+let timer = null, lock = null, leaveTo = () => {}, armed = 0, beat = 0, drawn = '';
 const L = () => S.live, item = () => L().items[L().i], n = () => L().now;
 export const training = () => !root.hidden;
 
@@ -50,8 +51,8 @@ export function start(slot, plan, back, untouched) {
     S.live = { v: 1, date: d, slot, session: s.key, name: s.name, started: new Date().toISOString(), bell: S.hasBell ? S.bell : 0, ...(auto() ? { auto: true } : {}), i: 0, items: s.items.map(i => ({ ex: i.ex, target: { sets: i.sets, reps: i.reps }, rest: i.rest, warm: !!i.warm, done: [], effort: null, pain: '' })) };
   }
   const from = level(); document.body.classList.add('training'); root.hidden = false; scrollTo(0, 0); guard();
-  root.innerHTML = `<div class="top"><button class="leave">Leave</button><div class="path" role="img"></div><button class="how">How to</button></div><div class="stage"></div><div class="floor"><div class="edge"><i></i></div><div class="in"></div></div>`;
-  $('.leave', root).onclick = leave; $('.how', root).onclick = () => { halt(); exercise(shown(), restage); };
+  root.innerHTML = `<div class="top"><button class="leave">Leave</button><div class="path" role="img"></div><button class="how">How to</button></div><div class="stage"></div><div class="floor"><div class="edge"></div><div class="in"></div></div>`;
+  $('.leave', root).onclick = leave; $('.how', root).onclick = () => { halt(); exercise(n().mode === 'rest' ? (upNext() || item()).ex : shown(), () => training() && n()?.mode !== 'finish' && pose()); };
   if (n()) delete n().left;
   // A session left open in the first version has no `now`.
   if (!n()) { if (item() && ended(item())) L().i++; enter(); } else settle(untouched);
@@ -105,7 +106,7 @@ const getReady = (len, o) => { cue('ready'); to('ready', { ...o, end: Date.now()
 function begin() {
   const m = n(), e = EX[item().ex], o = { side: m.side, part: m.part, val: m.val }; cue('go');
   if (e.kind === 'hold') to('hold', { ...o, end: Date.now() + m.val * 1000, len: m.val });
-  else { inStep(); const t = tempo(item().ex), len = t.lead + t.rep * m.val; to('reps', { ...o, ...t, end: Date.now() + len * 1000, len }); }
+  else { const t = tempo(item().ex), len = t.lead + t.rep * m.val; to('reps', { ...o, ...t, end: Date.now() + len * 1000, len }); }
   awake();
 }
 // The set is done: counted to the end, or he said so.
@@ -149,7 +150,13 @@ function tick() {
   if (!L() || !n()?.end) return; const away = auto() && gap > 5000; // less than that is a slow phone loading the 3D man
   if (away) halt();
   if (!n().end) return; const m = n(), late = Date.now() - m.end, left = Math.ceil(-late / 1000);
-  if (left > 0) return paintTime(left);
+  if (left > 0) {
+    // He rests first, then takes up the start of the next exercise.
+    if (m.mode === 'rest' && auto() && canRest() && !m.turned && left <= TURN && upNext()) { m.turned = 1; keep(); pose(); }
+    return paintTime(left);
+  }
+  // The last rep lands, he stops, then the screen moves on.
+  if (m.mode === 'reps' && auto() && late < 500) return paintCount();
   if (auto()) {
     if (m.mode === 'learn') return learnt();
     if (m.mode === 'ready') return begin();
@@ -166,7 +173,7 @@ function tick() {
     held(m.val, late);
   } else if (m.mode === 'rest') {
     if (sheet.open) return; const it = item();
-    if (rates(it) && !it.effort) { if (!m.over) { m.over = 1; cue(auto() ? 'ready' : 'end'); draw(); } return; }
+    if (rates(it) && !it.effort) { if (!m.over) { m.over = 1; m.turned = 1; cue(auto() ? 'ready' : 'end'); draw(); } return; }
     onward();
   }
 }
@@ -178,8 +185,19 @@ function held(got) {
 const flash = () => { const f = $('.floor', root); f.classList.remove('flash'); void f.offsetWidth; f.classList.add('flash'); };
 
 // Drawing
-const shown = () => { const l = L(); return (n().mode === 'rest' && upNext() || l.items[Math.min(l.i, l.items.length - 1)]).ex; };
+const resting = () => n().mode === 'rest' && auto() && canRest() && !(n().turned && upNext());
+const shown = () => { const l = L(); return (n().mode === 'rest' && !resting() && upNext() || l.items[Math.min(l.i, l.items.length - 1)]).ex; };
 const restage = () => { if (training() && n()?.mode !== 'finish') look($('.stage', root), shown(), { controls: true }); };
+function pose() {
+  restage(); const l = L(), m = n(), key = `${l.i}/${item()?.done.length}/${m.side || 0}/${m.end || 0}`; mirror(!!m.side && m.mode !== 'rest');
+  const began = () => performance.now() + m.end - m.len * 1000 - Date.now();
+  if (!auto() || m.mode === 'learn') act('loop');
+  else if (m.mode === 'reps') act('reps', key, m.val, began());
+  else if (m.mode === 'hold') act('hold', key, m.val);
+  else if (resting()) act('rest', String(l.i));
+  else act('ready', shown() + (m.side || 0));
+  if (m.mode !== 'reps') steady();
+}
 const quiet = list => `<div class="quiets">${list.filter(Boolean).map(([id, t]) => `<button data-q="${id}">${t}</button>`).join('')}</div>`;
 function paintTime(left) {
   if (n().mode === 'reps') return paintCount();
@@ -190,13 +208,17 @@ function paintTime(left) {
 function paintCount() {
   const m = n(), gone = m.len - (m.end - Date.now()) / 1000 - m.lead, k = Math.max(0, Math.min(m.val, Math.floor(gone / m.rep) + 1)), o = $('output', root);
   follow(gone + m.lead, m.rep, m.lead);
-  if (o && o.textContent !== String(k)) { o.textContent = k; if (k > 1) cue('tick'); }
-  const b = $('.edge i', root); if (b) b.style.transform = `scaleX(${Math.max(0, Math.min(1, 1 - gone / m.rep / m.val))})`;
+  if (o && o.textContent !== String(k)) {
+    const first = !o.textContent; o.textContent = k; if (k > 1) cue('tick');
+    if (!first && !calm()) o.animate([{ transform: 'translateY(.1em) scale(.94)', opacity: .35 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,1.3,.4,1)' });
+  }
+  all('.edge i', root).forEach((b, i) => b.style.transform = `scaleX(${Math.max(0, Math.min(1, gone / m.rep - i))})`);
 }
+const edge = count => { $('.edge', root).innerHTML = '<s><i></i></s>'.repeat(count); };
 function draw() {
   if (n().mode === 'finish') return drawFinish();
   const l = L(), m = n(), it = item(), e = EX[it.ex], hold = e.kind === 'hold', two = e.sides > 1, sets = it.target.sets, k = Math.min(it.done.length + 1, sets);
-  root.className = `${m.mode}${auto() ? ' auto' : ''}`; restage(); mirror(!!m.side && m.mode !== 'rest'); if (m.mode !== 'reps') steady();
+  root.className = `${m.mode}${auto() ? ' auto' : ''}`; pose();
   const path = $('.path', root); path.setAttribute('aria-label', `Exercise ${l.i + 1} of ${l.items.length}`);
   path.innerHTML = l.items.map((x, i) => `<i class="${i < l.i || (i === l.i && m.mode === 'rest' && ended(x)) ? 'y' : i === l.i ? 'now' : ''}"></i>`).join('');
   const box = $('.in', root);
@@ -236,7 +258,9 @@ function draw() {
   const q = { skip, undo, hurt: pain, more: () => { m.end += 15000; m.len += 15; keep(); tick(); }, pause: halt, wait: halt };
   on(box, '[data-q]', b => q[b.dataset.q]());
   if (document.activeElement === document.body) $('.go,.plain', box)?.focus({ preventScroll: true });
-  $('.edge i', root).style.transform = 'scaleX(0)'; $('.edge', root).hidden = !m.end;
+  edge(m.mode === 'reps' ? m.val : 1); $('.edge', root).hidden = !m.end;
+  const c = $('.count', box); if (c && drawn !== m.mode + l.i && !calm()) c.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  drawn = m.mode + l.i;
   if (m.end) paintTime(Math.max(0, Math.ceil((m.end - Date.now()) / 1000)));
 }
 
@@ -292,10 +316,12 @@ function finish() {
 }
 function drawFinish(fresh) {
   const l = L(), r = record(l), k = thisWeek(), kg = lifted(r), sets = r.items.filter(i => !i.warm).reduce((a, i) => a + i.done.length, 0), min = Math.round((new Date(r.finished) - new Date(r.started)) / 6e4), feel = l.feel || 'okay';
+  const won = newBests(logs(), r).map(b => `<b>${EX[b.id].name}</b> best yet: ${bestText(b)}`), marks = reached(logs(), r).map(m => `<b>${m.name}</b>`);
+  const more = [...marks, ...won], news = more.slice(0, more.length > 3 ? 2 : 3); if (more.length > 3) news.push(`and ${more.length - 2} more on Progress`);
   unlook(); root.className = 'finish';
-  $('.in', root).innerHTML = `<div class="won">${tally(k, 14, fresh ? k - 1 : -1)}<h1>Session done</h1><p>${l.name}: ${[sets > 1 ? `${sets} sets` : '', min > 0 && min < 90 ? `${min} ${min === 1 ? 'minute' : 'minutes'}` : '', kg ? `${kg.toLocaleString('en-GB')} kg lifted` : ''].filter(Boolean).join(', ')}. Session ${k} of 14 this week.</p></div>
+  $('.in', root).innerHTML = `<div class="won">${tally(k, 14, fresh ? k - 1 : -1)}<h1>Session done</h1><p>${l.name}: ${[sets > 1 ? `${sets} sets` : '', min > 0 && min < 90 ? `${min} ${min === 1 ? 'minute' : 'minutes'}` : '', kg ? `${kg.toLocaleString('en-GB')} kg lifted` : ''].filter(Boolean).join(', ')}. Session ${k} of 14 this week.</p>${news.length ? `<ul class="news">${news.map(t => `<li>${TICK}<span>${t}</span></li>`).join('')}</ul>` : ''}</div>
     <p class="ask" id="fq">How do you feel?</p><div class="three even" role="group" aria-labelledby="fq">${[['fresh', 'Fresh'], ['okay', 'Okay'], ['tired', 'Wiped out']].map(([v, t]) => `<button data-f="${v}" aria-pressed="${v === feel}">${t}</button>`).join('')}</div>
-    <label for="note">Note for your coach, if you want</label><textarea id="note" maxlength="600" rows="2">${esc(l.notes)}</textarea>
+    <details${l.notes ? ' open' : ''}><summary>Add a note for your coach</summary><textarea id="note" aria-label="Note for your coach" maxlength="600" rows="2">${esc(l.notes)}</textarea></details>
     <button class="go">Save session</button>`;
   $('.edge', root).hidden = true;
   on(root, '[data-f]', b => { l.feel = b.dataset.f; save(); all('[data-f]', root).forEach(x => x.setAttribute('aria-pressed', x === b)); });

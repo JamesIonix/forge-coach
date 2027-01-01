@@ -16,13 +16,18 @@ export function mount(el, id, opts = {}) {
   const still = document.createElement('img'); still.alt = ''; still.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;transition:opacity .25s';
   const pic = () => { still.src = new URL(`thumbs/${id}.webp`, import.meta.url).href; }; pic(); el.append(still);
   const hooks = { ready: () => { still.style.opacity = 0; }, fail: () => { still.style.opacity = 1; } };
-  if (webgl()) load().then(m => { if (gone) return; view = m.attach(el, id, { controls: !!opts.controls }, hooks); view.speed(rate); view.mirror(other); if (paused) view.pause(); return view.ready; }).catch(e => { hooks.fail(); view?.destroy(); view = null; console.warn('3D figure not available:', e.message); });
+  // The last order, kept with its start time until the 3D has loaded. He then joins in at the right moment.
+  let order = null; const ask = f => { order = f; if (view?.up) f(view); };
+  if (webgl()) load().then(m => { if (gone) return; view = m.attach(el, id, { controls: !!opts.controls }, hooks); view.speed(rate); view.mirror(other); if (paused) view.pause(); return view.loaded.then(() => { if (!view) return; view.up = true; order?.(view); }); }).catch(e => { hooks.fail(); view?.destroy(); view = null; console.warn('3D figure not available:', e.message); });
   return {
     // show and restart begin at the start of the movement. time(): seconds since then at the current speed, or null while nothing is moving (loading, no 3D).
-    show(x) { id = known(x); pic(); view?.show(id); }, play() { paused = false; view?.play(); }, pause() { paused = true; view?.pause(); }, speed(x) { rate = x; view?.speed(x); },
+    show(x) { id = known(x); order = null; pic(); view?.show(id); }, play() { paused = false; view?.play(); }, pause() { paused = true; view?.pause(); }, speed(x) { rate = x; view?.speed(x); },
     restart() { view?.restart(); }, time() { return view ? view.time() : null; },
     // mirror(true) shows the other side: the working side is his right until then. It stays on for the next exercise, too.
     mirror(on) { other = !!on; still.style.transform = other ? 'scaleX(-1)' : ''; view?.mirror(other); },
+    // ready(): wait in the start position. reps(n, startMs): exactly n reps at tempo(id), the way in first where there is one, then wait in the start position.
+    // hold(seconds, startMs): one real hold. rest(): put the bell down and stand easy. startMs is a performance.now() time, now if left out.
+    ready() { ask(v => v.ready()); }, reps(n, at = performance.now()) { ask(v => v.reps(n, at)); }, hold(s, at = performance.now()) { ask(v => v.hold(s, at)); }, rest() { ask(v => v.rest()); },
     destroy() { if (gone) return; gone = true; view?.destroy(); view = null; still.remove(); },
   };
 }
