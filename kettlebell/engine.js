@@ -17,6 +17,13 @@ export function judge(ex, item) {
   if (got < want || item.effort === 'hard') return 'hold';
   return item.effort === 'easy' ? 'up2' : 'up';
 }
+// During a session: the number for the sets that are left, from how many more he says he could have done.
+// 4 or more: 3 up. 3: 2 up. 2: 1 up. 1: the same. 0: 1 down. The bell goes up by 1 at most until he has used it for two weeks.
+export function tune(ex, did, left, careful) {
+  const e = EX[ex], by = Math.min([-1, 0, 1, 2, 3][left], e.bell && careful ? 1 : 3) * e.step;
+  return by > 0 ? Math.max(did, Math.min(e.hi, did + by)) : Math.max(1, did + by);
+}
+export const newToBell = (logs, date) => { const d = logs.filter(l => isWork(l) && l.bell && l.items.some(i => EX[i.ex]?.bell && i.done.length)).map(l => l.date).sort()[0]; return !d || between(d, date) < 14; };
 function move(ex, t, v) {
   const e = EX[ex];
   if (v === 'up' || v === 'up2') {
@@ -39,6 +46,7 @@ export function state(logs, date) {
   // The same bodyweight moves are main work until the bell arrives.
   const rust = gap => { if (gap >= 5) for (const id in t) if (!EX[id].easy) { const k = gap >= 21 ? .6 : .8; t[id] = { sets: gap >= 21 ? EX[id].start[0] : t[id].sets, reps: Math.max(Math.ceil(EX[id].lo * .6), Math.round(t[id].reps * k)) }; } };
   const byDay = {}; past.forEach(l => (byDay[l.date] ||= []).push(l));
+  const changed = (id, d, from, why) => { if (d === Object.keys(byDay).sort().at(-1) && (t[id].sets !== from.sets || t[id].reps !== from.reps)) notes.push({ ex: id, from, to: t[id], why }); };
   for (const d of Object.keys(byDay).sort()) {
     if (prev) rust(between(prev, d));
     const rank = { pain: 0, down: 1, hold: 2, up: 3, up2: 4 }, v = {};
@@ -57,10 +65,13 @@ export function state(logs, date) {
       // An easy day or a coach change never inflates the target.
       if (it.target.reps < before.reps && (j === 'up' || j === 'up2')) continue;
       // If he did more than the target, build from what he really did: his average set, but no more than two steps above his lowest.
-      const e = EX[id], low = it.done.length >= it.target.sets ? Math.min(Math.min(...it.done) + 2 * e.step, Math.floor(it.done.reduce((a, b) => a + b, 0) / it.done.length)) : 0;
+      const e = EX[id], now = it.asked && it.asked < it.done.length ? it.done.slice(it.asked) : null;
+      // The sets were already moved up during the session: next time starts where he got to, and at least a normal step up.
+      if (now && (j === 'up' || j === 'up2') && before.reps < e.hi) { t[id] = { sets: before.sets, reps: Math.min(e.hi, Math.max(before.reps + e.step * (j === 'up2' ? 2 : 1), Math.min(...now))) }; changed(id, d, before, j); continue; }
+      const low = it.done.length >= it.target.sets ? Math.min(Math.min(...it.done) + 2 * e.step, Math.floor(it.done.reduce((a, b) => a + b, 0) / it.done.length)) : 0;
       const from = j === 'up' || j === 'up2' ? { ...before, reps: Math.max(before.reps, Math.min(low, e.hi, before.reps + 6 * e.step)) } : before;
       t[id] = move(id, from, j === 'up2' && it.target.sets < before.sets ? 'up' : j);
-      if (d === Object.keys(byDay).sort().at(-1) && (t[id].sets !== before.sets || t[id].reps !== before.reps)) notes.push({ ex: id, from: before, to: t[id], why: j });
+      changed(id, d, before, j);
     }
     prev = d;
   }

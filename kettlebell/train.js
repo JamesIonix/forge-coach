@@ -3,7 +3,7 @@
 // Hands-free (S.auto !== false): learn, ready, reps or hold, rest, next, all by the clock. Every screen that runs by itself has
 // an outlined button. Yellow means the app is waiting for him. Time the app did not see him train is never logged.
 import { EX } from './data.js';
-import { amount, isWork, lifted } from './engine.js';
+import { amount, isWork, lifted, tune, newToBell } from './engine.js';
 import { S, save, logs, put } from './store.js';
 import { fresh as newBests, reached } from './stats.js';
 import { tempo, act, canRest, follow, steady, bestText, TICK, mirror, $, all, on, esc, calm, clock, today, thisWeek, look, unlook, tally, cue, unlock, level, slide, open, close, sheet, guard, exercise } from './ui.js';
@@ -127,12 +127,14 @@ const learnt = () => { S.taught = [...new Set([...(S.taught || []), item().ex])]
 const upNext = () => { const l = L(), it = item(); return ended(it) ? l.items[l.i + 1] : it; };
 const ended = it => it.done.length >= it.target.sets || !!it.pain;
 const asking = () => rates(item()) && !item().effort;
+// Hands-free asks after the first set, so the sets that are left can still be changed. It waits for an answer only after the last one.
+const early = () => { const it = item(); return auto() && n().mode === 'rest' && !ended(it) && it.done.length > 0 && !it.effort && !it.warm && !EX[it.ex].easy && !it.pain; };
 const rates = it => ended(it) && !it.warm && !EX[it.ex].easy && !it.pain;
 function did(v) {
   const it = item(); it.done.push(v); cue('tap'); breathe();
 }
 function breathe() {
-  const it = item(), next = upNext(), ask = rates(it);
+  const it = item(), next = upNext(), ask = asking();
   if (!next && !ask) { L().i++; return finish(); }
   if (!it.rest && !ask) { if (ended(it)) L().i++; return enter(); }
   // Warm-up moves and stretches run straight on: the get-ready is the rest.
@@ -141,7 +143,7 @@ function breathe() {
   to('rest', next ? { end: Date.now() + len * 1000, len } : {});
 }
 function onward() { if (ended(item())) L().i++; if (!auto()) cue('go'); enter(); }
-function undo() { const it = item(); if (it.pain) it.pain = ''; else it.done.pop(); it.effort = null; delete it.left; enter(true); }
+function undo() { const it = item(); if (it.pain) it.pain = ''; else it.done.pop(); it.effort = null; delete it.left; delete it.asked; enter(true); }
 function skip() {
   const l = L(), name = EX[item().ex].name, i = l.i; l.i++; enter();
   toast(`Skipped ${name.toLowerCase()}`, () => { l.i = i; enter(true); });
@@ -263,7 +265,7 @@ function draw() {
     if ($('.go', box)) $('.go', box).onclick = onward;
     m.seen = 1;
   }
-  const q = { skip, undo, hurt: pain, more: () => { m.end += 15000; m.len += 15; keep(); tick(); }, pause: halt, wait: halt };
+  const q = { skip, undo, go: onward, hurt: pain, more: () => { m.end += 15000; m.len += 15; keep(); tick(); }, pause: halt, wait: halt };
   on(box, '[data-q]', b => q[b.dataset.q]());
   if (document.activeElement === document.body) $('.go,.plain', box)?.focus({ preventScroll: true });
   edge(m.mode === 'reps' ? m.val : 1); $('.edge', root).hidden = !m.end;
@@ -293,15 +295,17 @@ function drawAuto(box, head, top) {
       held(Math.max(0, m.val - Math.ceil((m.end - Date.now()) / 1000)));
     };
   } else if (m.mode === 'rest') {
-    const next = upNext(), ask = asking(), same = next === it, last = it.done.length - 1, more = same && !it.pain && it.target.reps <= 120, unit = hold ? more ? 'last set' : 'seconds' : e.sides > 1 ? more ? 'last set' : 'each side' : more ? 'last set' : 'reps done', step = hold ? e.step : 1;
-    const what = it.pain && !it.warm ? 'You will not see this one for a few days.' : !next ? 'That was the last one' : same ? `Next: set ${it.done.length + 1} of ${sets}` : `Next: ${EX[next.ex].name.toLowerCase()}`;
+    const next = upNext(), same = next === it, ask = asking() || early(), last = it.done.length - 1, more = same && !it.pain && it.target.reps <= 120, by = it.asked === it.done.length ? aim(it) - it.done[last] : 0, unit = hold ? more ? 'last set' : 'seconds' : e.sides > 1 ? more ? 'last set' : 'each side' : more ? 'last set' : 'reps done', step = hold ? e.step : 1;
+    const what = it.pain && !it.warm ? 'You will not see this one for a few days.' : !next ? 'That was the last one' : same ? `Next: set ${it.done.length + 1} of ${sets}${by ? `, ${Math.abs(by)} ${hold ? 'sec ' : ''}${by > 0 ? 'more' : 'fewer'}` : ''}` : `Next: ${EX[next.ex].name.toLowerCase()}`;
     box.innerHTML = `${top(it.pain ? 'Noted' : m.end && !m.over ? 'Rest' : 'Well done', what, sets > 1 ? tally(it.done.length, sets, it.pain || m.seen ? -1 : last) : '', '')}
-      <div class="count split"><div>${m.end && !m.over ? '<output></output>' : ''}</div>${last >= 0 && !it.pain ? `<div class="nums">${more ? `<div class="did next"><button data-n="${-step}" aria-label="Fewer in the next set">−</button><p><b>${aim(it)}</b><span>next set</span></p><button data-n="${step}" aria-label="More in the next set">+</button></div>` : ''}<div class="did"><button data-d="${-step}" aria-label="Did fewer">−</button><p><b>${it.done[last]}</b><span>${unit}</span></p><button data-d="${step}" aria-label="Did more">+</button></div></div>` : ''}</div>
+      <div class="count split"><div>${m.end && !m.over ? '<output></output>' : ''}</div>${last >= 0 && !it.pain ? `<div class="nums">${more && !ask ? `<div class="did next"><button data-n="${-step}" aria-label="Fewer in the next set">−</button><p><b>${aim(it)}</b><span>next set</span></p><button data-n="${step}" aria-label="More in the next set">+</button></div>` : ''}<div class="did"><button data-d="${-step}" aria-label="Did fewer">−</button><p><b>${it.done[last]}</b><span>${unit}</span></p><button data-d="${step}" aria-label="Did more">+</button></div></div>` : ''}</div>
       ${ask ? `<p class="ask">${hold ? 'How many seconds more could you hold?' : 'How many more could you have done?'}</p><div class="five">${[0, 1, 2, 3, 4].map(k => `<button data-left="${k}">${hold ? k * 5 : k}${k === 4 ? '+' : ''}</button>`).join('')}</div>` : `<button class="${next ? 'plain' : 'go'}">${next ? 'Skip rest' : 'Finish'}</button>`}
-      ${quiet([it.pain && ['undo', 'Undo'], m.end && !m.over && ['more', '+15 seconds'], !it.pain && ['hurt', 'It hurt']])}`;
+      ${quiet([it.pain && ['undo', 'Undo'], ask && same && ['go', 'Skip rest'], m.end && !m.over && ['more', '+15 seconds'], !it.pain && ['hurt', 'It hurt']])}`;
     on(box, '[data-d]', b => { it.done[last] = Math.max(0, it.done[last] + +b.dataset.d); $('.did:not(.next) b', box).textContent = it.done[last]; cue('tap'); keep(); });
     on(box, '[data-n]', b => { it.aim = Math.max(step, aim(it) + +b.dataset.n); $('.next b', box).textContent = it.aim; cue('tap'); keep(); });
-    on(box, '[data-left]', b => { it.left = +b.dataset.left; it.effort = it.left > 3 ? 'easy' : it.left > 1 ? 'right' : 'hard'; cue('tap'); if (!next || m.over) return onward(); keep(); draw(); });
+    on(box, '[data-left]', b => { it.left = +b.dataset.left; it.effort = it.left > 3 ? 'easy' : it.left > 1 ? 'right' : 'hard'; it.asked = it.done.length; cue('tap'); if (!next || m.over) return onward();
+      if (same) it.aim = tune(it.ex, it.done[last], it.left, newToBell(logs(), today()));
+      keep(); draw(); if (same && !calm()) $('.next b', box)?.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,1.3,.4,1)' }); });
     if ($('.go,.plain', box)) $('.go,.plain', box).onclick = onward;
     m.seen = 1;
   }

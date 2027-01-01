@@ -66,7 +66,7 @@ export const EX = {
 // cool: stretches at the end, while the muscles are warm. Never long holds before strength work.
 export const SESSIONS = {
   strengthA: { name: 'Strength A', warm: 1, items: ['goblet', 'row', 'floorpress'], cool: ['hipstretch', 'chest'] },
-  strengthB: { name: 'Strength B', warm: 1, items: ['hinge*', 'push*', 'lunge'], cool: ['hamstring', 'hipstretch'] },
+  strengthB: { name: 'Strength B', warm: 1, items: ['hinge*', 'push*', 'row'], cool: ['hamstring', 'hipstretch'] },
   strengthC: { name: 'Strength C', warm: 1, items: ['goblet', 'push*', 'row'], cool: ['squathold', 'chest'] },
   practice: { name: 'Hinge and carry', warm: 1, items: ['deadlift', 'carrymarch', 'sideplank'], cool: ['hamstring', 'calf'] },
   engine: { name: 'Strength D', warm: 1, items: ['hinge*', 'lunge', 'carrymarch'], cool: ['figurefour', 'hamstring'] },
@@ -75,6 +75,6 @@ export const SESSIONS = {
   stretchB: { name: 'Full body stretch', items: ['catcow'], cool: ['threadneedle', 'chest', 'cobra', 'downdog', 'hamstring', 'hipstretch', 'childpose'] },
   walk: { name: 'Walk', items: ['walk'] },
 };
-// Sunday first. Three hard mornings, two lighter strength mornings, two walking days. Four evenings are for flexibility.
+// Sunday first. Squat or lunge, hinge, press and row each come up three times a week. Three hard mornings, two lighter strength mornings, two walking days. Four evenings are for flexibility.
 export const WEEK = [['walk', 'stretchB'], ['strengthA', 'core'], ['practice', 'stretch'], ['strengthB', 'core'], ['walk', 'stretchB'], ['strengthC', 'core'], ['engine', 'stretch']];
 export const WARM = [['march', 1, 45], ['airsquat', 1, 8], ['hinge', 1, 8], ['catcow', 1, 5]];

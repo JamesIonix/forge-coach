@@ -10,12 +10,13 @@ export const work = logs => logs.filter(l => isWork(l) && l.items.some(i => i.do
 const strong = id => EX[id] && !EX[id].easy;
 const loaded = (id, l) => EX[id].bell ? l.bell || 0 : 0;
 // Every main exercise he did, in order, warm-ups left out.
-const sets = (logs, want = strong) => work(logs).flatMap(l => l.items.filter(i => !i.warm && i.done?.length && want(i.ex)).map(i => ({ id: i.ex, date: l.date, slot: l.slot, bell: loaded(i.ex, l), done: i.done, top: Math.max(...i.done), left: i.left ?? { easy: 4, right: 2, hard: 0 }[i.effort] ?? 2, rated: i.left !== undefined || !!i.effort, pain: i.pain || '' }))).filter(s => s.top > 0);
+const sets = (logs, want = strong) => work(logs).flatMap(l => l.items.filter(i => !i.warm && i.done?.length && want(i.ex)).map(i => ({ id: i.ex, date: l.date, slot: l.slot, bell: loaded(i.ex, l), done: i.done, top: Math.max(...i.done), at: i.asked ? i.done[i.asked - 1] : undefined, left: i.left ?? { easy: 4, right: 2, hard: 0 }[i.effort] ?? 2, rated: i.left !== undefined || !!i.effort, pain: i.pain || '' }))).filter(s => s.top > 0);
 
 // Strength of one exercise on one day: the best set plus what he said was left, put on the Epley scale
 // (weight x (1 + reps / 30)) so reps and a heavier bell count on one measure. Three seconds of a hold count as one rep.
 export function power(s) {
-  const reps = hold(s.id) ? (s.top + s.left * 5) / 3 : s.top + s.left;
+  // Asked after an early set: what was left counts on top of that set, not on top of a bigger one later.
+  const could = Math.max(s.top, (s.at ?? s.top) + s.left * (hold(s.id) ? 5 : 1)), reps = hold(s.id) ? could / 3 : could;
   return (s.bell || 1) * (1 + reps / 30);
 }
 // The strength line. Each exercise is only ever compared with itself, and the changes are averaged over the

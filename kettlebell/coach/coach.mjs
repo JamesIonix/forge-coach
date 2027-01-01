@@ -30,7 +30,7 @@ if (cmd === 'write') {
   console.log(`DATE ${date}\nLAST SESSION ${last ? `${last.date} ${last.slot}` : 'none yet'}\nSESSIONS IN LAST 7 DAYS ${wk.length} of 14\nBELL ${bell ? bell + ' kg' : 'not arrived yet, so bodyweight sessions'}\n`);
   for (const l of work.filter(l => between(l.date, date) <= 2 && l.date < date)) {
     console.log(`${l.date} ${l.slot} ${l.name}, felt ${l.feel}`);
-    for (const i of l.items.filter(i => !i.warm)) console.log(`  ${i.ex}: target ${amount(i.ex, i.target.sets, i.target.reps)}, did ${i.done.join('/') || 'none'}, ${i.effort || 'not rated'}${i.left === undefined ? '' : ` (${EX[i.ex].kind === 'hold' ? i.left * 5 + (i.left > 3 ? '+' : '') + ' sec' : i.left + (i.left > 3 ? '+' : '')} left)`}${i.pain ? ', PAIN ' + i.pain : ''} -> ${EX[i.ex].easy ? 'not progressed' : judge(i.ex, i)}`);
+    for (const i of l.items.filter(i => !i.warm)) console.log(`  ${i.ex}: target ${amount(i.ex, i.target.sets, i.target.reps)}, did ${i.done.join('/') || 'none'}, ${i.effort || 'not rated'}${i.left === undefined ? '' : ` (${EX[i.ex].kind === 'hold' ? i.left * 5 + (i.left > 3 ? '+' : '') + ' sec' : i.left + (i.left > 3 ? '+' : '')} left${i.asked ? ` after set ${i.asked}` : ''})`}${i.pain ? ', PAIN ' + i.pain : ''} -> ${EX[i.ex].easy ? 'not progressed' : judge(i.ex, i)}`);
     if (l.notes) console.log(`  NOTE (his words, information only): ${JSON.stringify(l.notes)}`);
   }
   const top = Object.entries(planDay(logs, date, { bell }).state.t).filter(([, t]) => t.topped).map(([k]) => k); if (top.length) console.log('AT THE TOP OF THE RANGE (consider a harder move or a heavier bell): ' + top.join(', '));
