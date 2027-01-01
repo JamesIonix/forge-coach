@@ -4,6 +4,7 @@ import { S, save, logs, put, sync, status } from './store.js';
 import { $, all, on, esc, today, thumb, look, unlook, tally, thisWeek, level, slide, sheet, open, close, onBack, exercise, calm } from './ui.js';
 import { start, training, rescue, wake, hide, leave } from './train.js';
 import { progressHTML, bindProgress } from './progress.js';
+import { splash } from './splash.js';
 
 const view = $('#view'), dock = $('#dock'), act = $('#act');
 const long = d => day(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -22,7 +23,8 @@ function paint(html, button = '', fresh, from = level()) {
   on(document, '[data-start]', e => { unlook(); start(e.dataset.start, plan(), f => { go('today', f); sync().then(refresh); }, reopening); });
   on(document, '[data-setup]', () => setup()); on(document, '#week', week);
 }
-const stage = () => { const s = $('#view .stage'); if (s) look(s, s.dataset.show); };
+let down = false; // the 3D man waits until the opening screen says so
+const stage = () => { const s = down && $('#view .stage'); if (s) look(s, s.dataset.show); };
 
 // On the floor he needs less wall above him.
 const LOW = ['catcow', 'deadbug', 'bridge', 'birddog', 'plank', 'sideplank', 'pushup', 'hamstring', 'cobra', 'childpose', 'threadneedle', 'floorpress'];
@@ -132,8 +134,10 @@ onBack(wasSheet => { if (!training()) return false; if (!wasSheet) leave(); retu
 S.ready ? go('today') : setup();
 // Picked up exactly where it was if the phone closed the app in the middle of something.
 if (S.live?.now && !S.live.now.left && Date.now() - new Date(S.live.at) < 18e5) { reopening = true; $('[data-start]')?.click(); reopening = false; }
-sync().then(() => { refresh(); const st = $('#st'); if (st && S.token) { st.textContent = status.text; st.className = status.bad ? 'bad' : ''; } });
-document.addEventListener('visibilitychange', () => { if (document.hidden) return hide(); if (training()) wake(); else sync().then(refresh); });
+const first = sync(); first.then(() => { refresh(); const st = $('#st'); if (st && S.token) { st.textContent = status.text; st.className = status.bad ? 'bad' : ''; } });
+// Back after an hour or more: open fresh, with the opening screen and a check for a new version.
+let away = 0;
+document.addEventListener('visibilitychange', () => { if (document.hidden) { away = Date.now(); return hide(); } if (training()) return wake(); if (away && Date.now() - away > 36e5 && navigator.onLine && idle()) return location.reload(); sync().then(refresh); });
 addEventListener('online', () => sync());
 navigator.storage?.persist?.().catch(() => {});
-if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+splash(first, training(), () => { down = true; if (!training()) stage(); });
