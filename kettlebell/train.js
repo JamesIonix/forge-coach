@@ -86,7 +86,7 @@ function breathe() {
   to('rest', next ? { end: Date.now() + len * 1000, len } : {});
 }
 function onward() { if (ended(item())) L().i++; cue('go'); enter(); }
-function undo() { const it = item(); if (it.pain) it.pain = ''; else it.done.pop(); it.effort = null; enter(true); }
+function undo() { const it = item(); if (it.pain) it.pain = ''; else it.done.pop(); it.effort = null; delete it.left; enter(true); }
 function skip() {
   const l = L(), name = EX[item().ex].name, i = l.i; l.i++; enter();
   toast(`Skipped ${name.toLowerCase()}`, () => { l.i = i; enter(true); });
@@ -160,9 +160,9 @@ function draw() {
     const what = !next ? 'That was the last one' : same ? `Next: set ${it.done.length + 1} of ${sets}` : `Next: ${EX[next.ex].name.toLowerCase()}`;
     box.innerHTML = `${top(it.pain ? 'Noted' : m.end && !m.over ? 'Rest' : 'Well done', it.pain && !it.warm ? 'You will not see this one for a few days.' : what, sets > 1 ? tally(it.done.length, sets, it.pain || !m.end || m.seen ? -1 : it.done.length - 1) : '', it.pain ? '' : `${clock(last)} ${hold ? last > 120 ? 'min' : 'sec' : last === 1 ? 'rep' : 'reps'}`)}
       <div class="count${ask ? ' small' : ''}"><div>${m.end && !m.over ? `<output></output>${ask ? '' : '<span>seconds</span>'}` : ''}</div></div>
-      ${ask ? `<p class="ask">How was the ${e.name.toLowerCase()}?</p><div class="three">${[['easy', 'Easy'], ['right', 'About right'], ['hard', 'Hard']].map(([v, t]) => `<button data-e="${v}">${t}</button>`).join('')}</div>` : `<button class="go">${next ? same ? 'Start next set' : 'Start next' : 'Finish'}</button>`}
+      ${ask ? `<p class="ask">${e.kind === 'hold' ? `${e.name}: how many seconds longer could you have held it?` : `${e.name}: how many more could you have done?`}</p><div class="five">${[0, 1, 2, 3, 4].map(n => `<button data-left="${n}">${e.kind === 'hold' ? n * 5 : n}${n === 4 ? '+' : ''}</button>`).join('')}</div>` : `<button class="go">${next ? same ? 'Start next set' : 'Start next' : 'Finish'}</button>`}
       ${quiet([['undo', 'Undo'], m.end && !ask && ['more', '+15 seconds'], !it.pain && ['hurt', 'It hurt']])}`;
-    on(box, '[data-e]', b => { it.effort = b.dataset.e; cue('tap'); if (!next || m.over) return onward(); keep(); draw(); });
+    on(box, '[data-left]', b => { it.left = +b.dataset.left; it.effort = it.left > 3 ? 'easy' : it.left > 1 ? 'right' : 'hard'; cue('tap'); if (!next || m.over) return onward(); keep(); draw(); });
     if ($('.go', box)) $('.go', box).onclick = onward;
     m.seen = 1;
   }
@@ -177,7 +177,7 @@ function pain() {
   const it = item();
   open(`<h2>Where does it hurt?</h2><p>Tired muscles are fine. Sharp or joint pain is not, so this exercise stops here.</p><div class="where">${['Lower back', 'Shoulder', 'Elbow or wrist', 'Knee', 'Hip', 'Somewhere else'].map(x => `<button data-p="${x.toLowerCase()}">${x}</button>`).join('')}</div><p class="bad">Chest pain, fainting or bad breathlessness: stop and call 999.</p><button class="plain">Go back</button>`, 'small');
   on(sheet, '[data-p]', b => {
-    it.pain = b.dataset.p; it.effort = null;
+    it.pain = b.dataset.p; it.effort = null; delete it.left;
     close(); breathe();
   });
   $('.plain', sheet).onclick = close;

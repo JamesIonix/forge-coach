@@ -7,6 +7,7 @@ James's goal (1 Jan 2027, his words): "i just want to get stronger". Not fat los
    - Pain noted twice in the same place: block that exercise for 14 days and tell him to see a GP or physio. Do not diagnose.
    - Fewer than 6 sessions in 7 days: no telling off. Offer the smallest next step.
    - Exercise at the top of its range: say whether a heavier bell is due.
+   - `left` is how many more reps he could have done. Everything at 4+ two sessions running: move on faster, by setting higher reps within the range or swapping to a harder move he has shown he is ready for (airsquat and goblet, incline and pushup). Never skip the swing rule.
 3. Write `{"message": "...", "overrides": [...]}` to a file and run `coach.mjs <kettlebell-data> write <date> <file>`. Keep overrides that are still running.
    - Override: `{"ex": "row", "action": "swap|block|set", "to": "birddog", "sets": 3, "reps": 6, "until": "YYYY-MM-DD", "why": "..."}`, or `{"action": "easy|rest", "until": "...", "why": "..."}`.
    - Message: at most 3 short sentences, plain words. What he did, what changes today, why.
