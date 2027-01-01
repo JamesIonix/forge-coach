@@ -1,5 +1,7 @@
 # Morning check
 
+James's goal (1 Jan 2027, his words): "i just want to get stronger". Not fat loss. Judge progress by reps, sets and harder moves. Do not treat falling body weight as a win. When an exercise tops out, say a heavier bell is the next step.
+
 1. `node kettlebell/coach/coach.mjs <kettlebell-data> report`
 2. Decide. The rules already move reps, so usually no override is needed. Add one only when a note, pain or a pattern calls for it. Never make a day harder than the rules did, except a clear, repeated "easy".
    - Pain noted twice in the same place: block that exercise for 14 days and tell him to see a GP or physio. Do not diagnose.

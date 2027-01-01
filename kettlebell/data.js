@@ -59,11 +59,11 @@ export const SESSIONS = {
   strengthB: { name: 'Strength B', warm: 1, items: ['hinge*', 'push*', 'lunge'], rest: [40, 90] },
   strengthC: { name: 'Strength C', warm: 1, items: ['goblet', 'push*', 'row'], rest: [40, 90] },
   practice: { name: 'Hinge and carry', warm: 1, items: ['deadlift', 'carrymarch', 'sideplank', 'birddog'], rest: [30, 75] },
-  engine: { name: 'Fat burner', warm: 1, items: ['hinge*', 'lunge', 'carrymarch', 'bridge'], rest: [25, 60] },
+  engine: { name: 'Strength D', warm: 1, items: ['hinge*', 'lunge', 'carrymarch'], rest: [40, 90] },
   core: { name: 'Core', items: ['catcow', 'deadbug', 'bridge', 'birddog', 'plank', 'hipstretch'], rest: [20, 50] },
   stretch: { name: 'Stretch', items: ['catcow', 'hipstretch', 'downdog', 'childpose', 'bridge'], rest: [10, 40] },
   walk: { name: 'Walk', items: ['walk'], rest: [0, 0] },
 };
-// Sunday first. Three hard mornings, two lighter bell mornings, two walking days.
+// Sunday first. Three hard mornings, two lighter strength mornings, two walking days.
 export const WEEK = [['walk', 'stretch'], ['strengthA', 'core'], ['practice', 'stretch'], ['strengthB', 'core'], ['walk', 'stretch'], ['strengthC', 'core'], ['engine', 'stretch']];
 export const WARM = [['march', 1, 45], ['airsquat', 1, 8], ['hinge', 1, 8], ['catcow', 1, 5]];
