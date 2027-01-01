@@ -65,8 +65,9 @@ export class Rig {
     const sd = P.sd || [.3, .37, .33], sf = P.sf || 0, sl = P.sl || 0, st = P.st || 0; let q = pq;
     ['spine1', 'spine2', 'chest'].forEach((n, i) => { const f = P.sv ? P.sv[i] : sf * sd[i]; q = mul(q, rx(f), rz(sl * sd[i]), ry(st * [.1, .4, .5][i])); this.child(n, q); });
     const b = 1 + (P.br || 0) * .022; this.scale[this.i.chest] = v(1 + (b - 1) * .5, 1, b); this.scale[this.i.spine2] = v(1 + (b - 1) * .4, 1, 1 + (b - 1) * .7);
-    let nq = mul(q, rx((P.nf || 0) * .5), rz((P.nl || 0) * .5), ry((P.nt || 0) * .4)); this.child('neck', nq);
-    nq = mul(nq, rx((P.nf || 0) * .5), rz((P.nl || 0) * .5), ry((P.nt || 0) * .6)); this.child('head', nq);
+    const a = mul(q, rx((P.nf || 0) * .5), rz((P.nl || 0) * .5), ry((P.nt || 0) * .4)), b2 = mul(a, rx((P.nf || 0) * .5), rz((P.nl || 0) * .5), ry((P.nt || 0) * .6));
+    if (P.hq) { b2.slerp(P.hq, P.hw); a.slerp(q.clone().slerp(b2, .5), P.hw); } // hq, hw: a head that rests in a given direction, and how much
+    this.child('neck', a); this.child('head', b2);
   }
   leg(s, F, P) {
     const o = this.S[s], m = o.m, pq = this.Q('pelvis');
@@ -82,6 +83,7 @@ export class Rig {
     o.legErr = err; const kn = mid;
     const tdir = kn.clone().sub(hip).normalize(), sdir = ank.clone().sub(kn).normalize();
     const thq = mul(basis(tdir, h), o.thighB.clone().invert()), shq = mul(basis(sdir, h), o.shinB.clone().invert());
+    if (F.rel !== undefined) { fq.copy(mul(shq, ry(F.turn || 0), rx(F.rel))); tq.copy(fq); } // a free foot hangs from the shin: rel is how far it points
     // thigh root: full swing, part of the twist
     const sw = mul(new Q4().setFromUnitVectors(ap(pq, o.td), tdir), pq);
     this.child('thighA.' + s, sw.clone().slerp(thq, .5)); this.set('thighB.' + s, hip, thq);

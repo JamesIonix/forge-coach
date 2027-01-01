@@ -9,6 +9,9 @@ Two 20-minute sessions a day. The app logs them, and a morning check adjusts the
 If the morning check does not run, the app still works out today's session itself from the log.
 
 ## Rules
+- Hands-free by default: reps are counted at the 3D man's pace (`tempo()` in figure.js), one tap per exercise for the rating.
+- Rest follows the last rating: 45, 75 or 105 seconds with the kettlebell, 30, 45 or 75 without. Spare time goes to stretching, then extra sets.
+- Every strength session ends with stretches, and four evenings are for flexibility. A stretch grows by 5 seconds after every second time it is finished.
 - After each exercise he taps how many more he could have done. 4 or more adds 2 reps, 2 or 3 adds 1, 0 or 1 stays the same. If every set beat the target, it builds from what he did. More than 20% short drops 2.
 - Top of the range adds a set. Swings replace deadlifts after 5 clean deadlift sessions with no back pain.
 - Pain takes that exercise out for 4 days. Every fourth week is lighter. Five or more days off eases back in.

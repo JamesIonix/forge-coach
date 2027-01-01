@@ -54,7 +54,8 @@ export class Skin {
   }
   makeSlot() { const s = new Uint16Array(this.b.n); this.list.forEach((i, k) => s[i] = k); return s; }
   // M: bone matrices, floor: height field for soft contact (number)
-  run(M, floor) {
+  // wall: [axis, side the body is on, position]
+  run(M, floor, wall) {
     const { b, p, d, f } = this, { pos, ji, jw, n: N } = b;
     for (let i = 0; i < N; i++) {
       const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2]; let a = 0, c = 0, e = 0;
@@ -66,6 +67,7 @@ export class Skin {
     // loose shorts lie over a folded calf instead of cutting through it
     if (this.shanks) for (const [k, a] of this.shanks) { const x = a.x - k.x, y = a.y - k.y, z = a.z - k.z, L = x * x + y * y + z * z; for (const i of this.shorts) { const o = i * 3, dx = p[o] - k.x, dy = p[o + 1] - k.y, dz = p[o + 2] - k.z, t = (dx * x + dy * y + dz * z) / L; if (t < .02 || t > .8) continue; const ex = dx - t * x, ey = dy - t * y, ez = dz - t * z, l = Math.hypot(ex, ey, ez) || 1e-6, r = .068 * Math.min(1, (t - .02) / .12); if (l < r) { const g = r / l - 1; p[o] += ex * g; p[o + 1] += ey * g; p[o + 2] += ez * g; } } }
     this.low = 1e9; for (let i = 1; i < N * 3; i += 3) { if (p[i] < this.low) this.low = p[i]; if (floor !== undefined) { const fl = typeof floor === 'function' ? floor(p[i - 1], p[i + 1]) : floor; if (p[i] < fl) p[i] = fl + (p[i] - fl) * .02; } }
+    if (wall) { const [a, d, w] = wall; this.deep = 0; for (let i = a; i < N * 3; i += 3) { const e = (p[i] - w) * d; if (e < 0) { this.deep = Math.max(this.deep, -e); p[i] = w - d * e * -.02; } } }
     this.normals(p, this.n); return p;
   }
 }

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { Solver } from './src/stage.js';
 import { v, ap, D2R } from './src/rig.js';
 import { BELL, bellR } from './src/bell.js';
+import { tempo, ids } from '../figure.js';
+import { EX } from '../data.js';
 const b = readFileSync(process.env.BIN || new URL('../body.bin', import.meta.url)), S = new Solver(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)), R = S.rig, B = S.body;
 const pick = process.argv[2] ? process.argv[2].split(',') : Object.keys(S.moves), detail = process.argv.includes('-v');
 const seg = [['pelvis', 'spine2', .16], ['spine2', 'chest', .13], ['chest', 'neck', .21], ['head', 'head', .08], ...['L', 'R'].flatMap(s => [['uarmB.' + s, 'farmA.' + s, .028], ['farmA.' + s, 'hand.' + s, .016], ['hand.' + s, 'f31.' + s, .006], ['thighB.' + s, 'shin.' + s, .10], ['shin.' + s, 'foot.' + s, .0465], ['foot.' + s, 'toe.' + s, .0145]])];
@@ -36,3 +38,19 @@ for (const id of pick) {
 }
 const f = x => (typeof x === 'number' ? x.toFixed(1) : x); console.log('mm unless stated. ik=unreached target, slide=worst per frame at 30fps, drift=permanent contacts (not the flexing strip of the sole), low=lowest vertex before soft contact, bell=body inside bell, bellH=hand inside bell, wrist/twist deg, acc m/s2, com cm along z');
 const cols = ['id', 'ik', 'slide', 'drift', 'contact', 'low', 'grip', 'bell', 'bellH', 'bellLow', 'wrist', 'twist', 'elbow', 'knee', 'nan', 'seam', 'acc', 'com']; console.log(cols.map(c => c.padEnd(c === 'id' ? 11 : 8)).join('')); for (const q of out) { console.log(cols.map(c => String(f(q[c])).padEnd(c === 'id' ? 11 : 8)).join('')); if (detail) console.log('   ', JSON.stringify(q.where)); }
+
+// Tempo: the numbers the app counts with, against the animation itself. d(t) is how far the joints are from where they start.
+{
+  let bad = 0; const B2 = ['pelvis', 'chest', 'head', ...'LR'].flatMap(n => (n.length > 1 ? [n] : ['hand.', 'foot.', 'shin.', 'farmA.'].map(k => k + n))), pts = (m, t) => { S.solve(m, t); return B2.map(n => R.at(n)); }, far = (a, b) => Math.max(...a.map((p, i) => p.distanceTo(b[i])));
+  console.log('\nTempo: rep and lead from figure.js, cycles seen in one loop, mm off the start at each rep start, speed at a rep start as % of the fastest'); const same = [...ids].sort().join() === Object.keys(S.moves).sort().join() && Object.keys(EX).every(i => ids.includes(i)); if (!same) { bad++; console.log('FAIL ids, moves and data.js differ'); }
+  for (const id of ids) {
+    const m = S.moves[id], { rep, lead } = tempo(id), reps = EX[id].kind === 'reps', e = [], n = m.dur / rep, N = 400, p0 = pts(m, 0), d = []; let v0 = 0, vm = 0;
+    if (!reps !== !m.rep) e.push('counted in data.js but not here, or the reverse'); if (Math.abs(n - Math.round(n)) > 1e-9) e.push('loop is not a whole number of reps'); if (Math.abs(rep - (m.rep || m.dur)) > 1e-9) e.push('rep is really ' + (m.rep || m.dur)); if (Math.abs(lead - (m.intro ? m.intro.dur : 0)) > 1e-9) e.push('lead is really ' + (m.intro ? m.intro.dur : 0));
+    for (let i = 0; i <= N; i++) d.push(far(p0, pts(m, i / N * m.dur))); const top = Math.max(...d); let seen = 0; for (let i = 1; i <= N; i++) if (d[i - 1] < top * .5 && d[i] >= top * .5) seen++; // one swing out and back per cycle
+    let off = 0; for (let k = 1; k <= Math.round(n); k++) off = Math.max(off, far(p0, pts(m, k * rep - 1e-7)) * 1000);
+    for (let i = 0; i < N; i++) { const s = far(pts(m, i / N * m.dur), pts(m, i / N * m.dur + .01)) / .01; vm = Math.max(vm, s); if (i === 0) v0 = s; }
+    const want = Math.round(n) * (['lunge', 'deadbug', 'birddog'].includes(id) ? 2 : 1); if (reps && seen !== want) e.push('sees ' + seen + ' cycles, wanted ' + want); if (off > 1) e.push('does not come back to the start'); if (reps && v0 / vm > .25) e.push('rep starts in full motion');
+    if (e.length) bad++; console.log((e.length ? 'FAIL ' : 'ok   ') + id.padEnd(13) + String(rep).padStart(5) + 's lead ' + String(lead).padEnd(5) + (reps ? 'reps ' : 'hold ') + String(seen).padStart(2) + off.toFixed(2).padStart(7) + (v0 / vm * 100).toFixed(0).padStart(5) + '%  ' + e.join('; '));
+  }
+  console.log(bad ? bad + ' tempo problems' : 'tempo matches'); if (bad) process.exitCode = 1;
+}

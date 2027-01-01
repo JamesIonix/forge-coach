@@ -2,14 +2,14 @@ import { EX } from './data.js';
 import { planDay, amount, addDays, day, isWork, between } from './engine.js';
 import { S, save, logs, put, sync, status } from './store.js';
 import { $, all, on, esc, today, thumb, look, unlook, tally, thisWeek, level, slide, sheet, onBack, exercise } from './ui.js';
-import { start, training, rescue, wake, leave } from './train.js';
+import { start, training, rescue, wake, hide, leave } from './train.js';
 import { progressHTML, bindProgress } from './progress.js';
 
 const view = $('#view'), dock = $('#dock'), act = $('#act');
 const long = d => day(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
 const plan = (d = today()) => planDay(logs(), d, { bell: S.hasBell ? S.bell : 0, overrides: S.coach?.overrides || [], gym: S.gym === d || logs().some(l => l.type === 'gym' && l.date === d) });
 const done = (d, slot) => S.logs[`${d}-${slot}`];
-let tab = 'today';
+let tab = 'today', reopening = false;
 
 // button: the one action, held in the dock where the thumb is.
 function paint(html, button = '', fresh, from = level()) {
@@ -18,7 +18,7 @@ function paint(html, button = '', fresh, from = level()) {
   if (fresh) { scrollTo(0, 0); view.focus({ preventScroll: true }); view.classList.remove('in'); void view.offsetWidth; view.classList.add('in'); }
   slide(from, dock);
   on(document, '#view [data-ex]', e => exercise(e.dataset.ex, () => tab === 'today' && stage()));
-  on(document, '[data-start]', e => { unlook(); start(e.dataset.start, plan(), f => { go('today', f); sync().then(refresh); }); });
+  on(document, '[data-start]', e => { unlook(); start(e.dataset.start, plan(), f => { go('today', f); sync().then(refresh); }, reopening); });
   on(document, '[data-setup]', () => setup());
 }
 const stage = () => { const s = $('#view .stage'); if (s) look(s, s.dataset.show); };
@@ -64,7 +64,7 @@ function showToday(fresh, from) {
 }
 
 function showMoves(fresh, from) {
-  const ids = Object.keys(EX), g = [['With the kettlebell', ids.filter(i => EX[i].bell)], ['No equipment', ids.filter(i => !EX[i].bell && !EX[i].easy)], ['Warm-up and stretching', ids.filter(i => EX[i].easy)]];
+  const ids = Object.keys(EX), g = [['Strength with the kettlebell', ids.filter(i => EX[i].bell)], ['Strength without it', ids.filter(i => !EX[i].bell && !EX[i].easy)], ['Flexibility', ids.filter(i => EX[i].stretch)], ['Warm-up and walking', ids.filter(i => EX[i].easy && !EX[i].stretch)]];
   paint(`<header><h1>Exercises</h1></header>${g.map(([n, l]) => `<section><h2>${n}</h2><ul class="wall">${l.map(i => `<li><button data-ex="${i}">${thumb(i)}<b>${EX[i].name}</b></button></li>`).join('')}</ul></section>`).join('')}`, '', fresh, from);
 }
 function showProgress(fresh, from) {
@@ -85,13 +85,13 @@ function setup() {
   paint(`<header><h1>${S.ready ? 'Setup' : 'Kettlebell'}</h1>${S.ready ? '' : '<p class="lead">Twenty minutes in the morning, twenty in the evening. Log it here and tomorrow adjusts itself.</p>'}</header>
     <section class="first">${sw('bell', S.hasBell, 'My kettlebell has arrived', bellText())}
     <div class="line" id="kgline" ${S.hasBell ? '' : 'hidden'}><label for="kg">Its weight in kg</label><input id="kg" class="short" inputmode="decimal" value="${S.bell}"></div>
-    ${S.ready ? sw('sound', !!S.sound, 'Beep when a timer ends', 'Off keeps it silent') : ''}</section>
+    ${S.ready ? sw('auto', S.auto !== false, 'Hands-free', 'Counts and moves on by itself') + sw('sound', !!S.sound, 'Sound', 'Ticks for reps, tones for go and rest') : ''}</section>
     <section><h2>Your coach</h2><p id="st" role="status" class="${status.bad ? 'bad' : ''}">${esc(S.token ? status.text || 'Checking the connection.' : 'A GitHub key lets your coach read your sessions and change the plan. You do this once.')}</p>
     ${S.token && !status.bad ? `<details><summary>Change the key</summary>${steps}</details>` : steps}</section>`,
   `<button class="go">${S.ready ? 'Save' : 'See today'}</button>`, true);
   const weight = () => { const b = parseFloat($('#kg').value.replace(',', '.')); if (b >= 4 && b <= 60) S.bell = b; save(); };
-  const flip = (id, k, f) => $(id).onclick = e => { S[k] = !S[k]; save(); e.currentTarget.setAttribute('aria-checked', S[k]); f?.(e.currentTarget); };
-  flip('#bell', 'hasBell', b => { $('#kgline').hidden = !S.hasBell; $('.soft', b).textContent = bellText(); }); if ($('#sound')) flip('#sound', 'sound');
+  const flip = (id, k, f) => $(id).onclick = e => { S[k] = e.currentTarget.getAttribute('aria-checked') !== 'true'; save(); e.currentTarget.setAttribute('aria-checked', S[k]); f?.(e.currentTarget); };
+  flip('#bell', 'hasBell', b => { $('#kgline').hidden = !S.hasBell; $('.soft', b).textContent = bellText(); }); if (S.ready) { flip('#auto', 'auto'); flip('#sound', 'sound'); }
   $('#kg').onchange = weight;
   $('.go', act).onclick = async e => {
     weight(); const b = e.currentTarget, st = $('#st'), t = $('#token').value.trim(), r = $('#repo').value.trim().replace(/^https:\/\/github\.com\//, '').replace(/\/$/, '');
@@ -113,9 +113,9 @@ const refresh = () => { if (idle() && tab === 'today') showToday(seen !== today(
 onBack(wasSheet => { if (!training()) return false; if (!wasSheet) leave(); return training(); });
 S.ready ? go('today') : setup();
 // Picked up exactly where it was if the phone closed the app in the middle of something.
-if (S.live?.now && !S.live.now.left && Date.now() - new Date(S.live.at) < 18e5) $('[data-start]')?.click();
+if (S.live?.now && !S.live.now.left && Date.now() - new Date(S.live.at) < 18e5) { reopening = true; $('[data-start]')?.click(); reopening = false; }
 sync().then(() => { refresh(); const st = $('#st'); if (st && S.token) { st.textContent = status.text; st.className = status.bad ? 'bad' : ''; } });
-document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (training()) wake(); else sync().then(refresh); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return hide(); if (training()) wake(); else sync().then(refresh); });
 addEventListener('online', () => sync());
 navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

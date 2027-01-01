@@ -1,7 +1,7 @@
 // The 22 exercises. Every pose is contact driven: feet, knees, hands and bell are placed, the body follows by inverse kinematics.
 // World: y up, the man faces +z, his left is +x. Metres, degrees, seconds.
 import { bellR } from './bell.js';
-import { v, vec, ap, rx, ry, rz, mul, D2R, smooth, SIDES } from './rig.js';
+import { basis, v, vec, ap, rx, ry, rz, mul, D2R, smooth, SIDES } from './rig.js';
 const sin = d => Math.sin(d * D2R), cos = d => Math.cos(d * D2R), lerp = (a, b, t) => a + (b - a) * t, m = { L: 1, R: -1 };
 
 // ---- keyframes: monotone cubic through every number in the key objects, so held poses really hold and nothing overshoots
@@ -55,7 +55,11 @@ export function makeMoves(rig) {
   // grip point from the direction of the upper arm and of the forearm, measured from where the shoulder really ends up
   const placed = (s, u, f, mk) => { let p = null, sh = rig.at('uarmB.' + s); for (let i = 0; i < 6; i++) { const w = sh.clone().addScaledVector(u, lu).addScaledVector(f, lf); if (!p) { rig.arm(s, mk(w)); } p = w.add(ap(rig.Q('hand.' + s), S[s].grip)); rig.arm(s, mk(p)); sh = rig.at('uarmB.' + s); } return p; };
   const M = {};
-  const def = (id, o) => { M[id] = { id, fps: 20, ...o }; };
+  // want: real length of the loop, when the keys were written for another length. rep: seconds per counted rep; holds have none.
+  const def = (id, o) => { const k = o.want ? o.dur / o.want : 1, f = o.pose, mv = M[id] = { id, fps: 20, ...o, k }; if (k !== 1) { mv.dur = o.want; mv.thumb = o.thumb / k; mv.pose = t => f(t * k); } if (o.reps) mv.rep = mv.dur / o.reps; };
+  // the same pose on the other side
+  const nx = a => { const q = vec(a); return [-q.x, q.y, q.z]; }, flipLimb = o => { const r = { ...o }; for (const c of ['p', 'k', 'd', 'n', 'e']) if (r[c] && typeof r[c] !== 'number') r[c] = nx(r[c]); for (const c of ['yaw', 'roll']) if (r[c]) r[c] = -r[c]; return r; };
+  const flip = P => { const r = { ...P, H: nx(P.H), F: { L: flipLimb(P.F.R), R: flipLimb(P.F.L) }, A: { L: flipLimb(P.A.R), R: flipLimb(P.A.L) } }; for (const c of ['y', 'r', 'sl', 'st', 'nl', 'nt']) if (r[c]) r[c] = -r[c]; return r; };
 
   // ---------------------------------------------------------------- deadlift
   {
@@ -64,7 +68,7 @@ export function makeMoves(rig) {
     const bp = bisect(55, 78, p => { const P = { p, H: hipFrom(10, 69, W) }; P.A = hands(P, .232, .045); P.A.R.cu = -2; return elbowOf(P, 'R') - 3.5; });
     const bot = { p: bp, sh: 10, kn: 69, bz: .045, lift: 0, nf: -8 }, top = { p: -1, sh: 1, kn: 2, bz: .185, lift: 1, nf: 1 };
     const T = track(4.2, [[0, K(bot)], [.35, K({ ...bot, cu: 1 })], [.80, K({ p: 46, sh: 5, kn: 36, bz: .085, lift: 1, nf: -5 })], [1.12, K({ p: 17, sh: 2, kn: 11, bz: .15, lift: 1, nf: -2 })], [1.38, K(top)], [1.95, K({ ...top, b: 1 })], [2.5, K({ p: 26, sh: 1, kn: 11, bz: .15, lift: 1, nf: -3 })], [3.15, K({ p: 56, sh: 5, kn: 40, bz: .07, lift: 1, nf: -6 })], [3.72, K(bot)]]);
-    def('deadlift', { dur: 4.2, thumb: .82, cam: [-72, 7], pose: t => {
+    def('deadlift', { reps: 1, want: 4, dur: 4.2, thumb: .82, cam: [-72, 7], pose: t => {
       const P = T(t); P.H = hipFrom(P.sh, P.kn, W); P.F = F; P.br = P.b; const s = shoulders(P);
       const mk = p => { const A = twoHands(P, v(0, p.y, p.z), [0, p.y - s.mid.y, p.z - s.mid.z]).R; A.cu = -2; return A; }, p = fit(P, 'R', v(-.0455, s.mid.y - .6, P.bz), [0, -1, 0], q => mk(q)); p.x = 0; p.y = Math.max(p.y, .232);
       P.A = twoHands(P, p, [0, p.y - s.mid.y, p.z - s.mid.z]); for (const q of SIDES) P.A[q].cu = -2; const tilt = lerp(0, .10, smooth(P.p, 40, 0)); P.B = { p, a: [1, 0, 0], u: [0, 1, tilt] }; return P;
@@ -105,7 +109,7 @@ export function makeMoves(rig) {
       P.sh = lerp(setup.sh, P1.sh, k); P.kn = lerp(setup.kn, P1.kn, smooth(x, -.1, .8)); P.p = lerp(start.p, P1.p, smooth(x, 0, .9)); P.nf = -.15 * P.p; P.th = lerp(start.th, P1.th, k); P.lag = 0; pose(P); P.br = .5;
       const b = lerp(TIP, P1.th + P1.lag, k), low = P.B.p.y + lowest(b) - .001; if (low < 0) { P.B.p.y -= low; P.A = twoHands(P, P.B.p, [0, -cos(P.th), sin(P.th)]); } P.B = bell(P.B.p, b); return P;
     };
-    def('swing', { dur: T0, fps: 40, thumb: .82, cam: [-90, 4], intro: { dur: tEnd, fps: 24, pose: intro, keys: [0, tGrip + .2, tHike, tEnd], times: { t0, tGrip, tTip, tHike } }, pose: t => pose(T(t)) });
+    def('swing', { reps: 1, dur: T0, fps: 40, thumb: .82, cam: [-90, 4], intro: { dur: tEnd, fps: 24, pose: intro, keys: [0, tGrip + .2, tHike, tEnd], times: { t0, tGrip, tTip, tHike } }, pose: t => pose(T(t)) });
   }
   // ---------------------------------------------------------------- squats
   const GB = { t: 38, y: .082, z: .285, e: .15, f: -.10, cf: 2 };
@@ -113,7 +117,7 @@ export function makeMoves(rig) {
   {
     const W = .185, F = feet(W, 0, 20, { ko: 6 });
     const T = squat(4.0, K => [[0, K(1, 2, 2)], [.35, K(1, 3, 3, { b: 1 })], [1.0, K(15, 52, 17)], [2.05, K(29, 116, 29)], [2.45, K(29, 116, 29)], [2.95, K(19, 70, 24)], [3.45, K(4, 12, 6)], [3.7, K(1, 2, 2)]], null, W);
-    def('goblet', { dur: 4, thumb: 2.2, cam: [-38, 6], pose: t => {
+    def('goblet', { reps: 1, dur: 4, thumb: 2.2, cam: [-38, 6], pose: t => {
       const P = T(t); P.H = hipFrom(P.sh, P.kn, W); P.F = F; P.br = P.b; rig.torso(P); const c = rig.Q('chest'), cp = rig.at('chest');
       const TL = GB.t, u0 = v(0, cos(TL), -sin(TL)), fr = v(0, sin(TL), cos(TL)), p = cp.clone().add(ap(c, v(0, GB.y, GB.z).addScaledVector(u0, .144))); P.B = { p, a: [1, 0, 0], u: ap(c, u0) };
       P.A = {}; for (const s of SIDES) { const q = m[s]; P.A[s] = { p: p.clone().add(ap(c, v(q * .080, 0, 0).addScaledVector(u0, -.040))), d: ap(c, v(-q * .10, .88, .50)), n: ap(c, v(-q, .02, -.05)), e: ap(c, v(q * GB.e, -.85, GB.f)), g: { grip: 1 }, cu: -2, cf: GB.cf }; } return P;
@@ -122,13 +126,13 @@ export function makeMoves(rig) {
   {
     const W = .185, F = feet(W, 0, 20, { ko: 6 });
     const T = squat(3.6, K => [[0, K(1, 2, 0)], [.35, K(1, 3, 1, { b: 1 })], [1.1, K(14, 50, 19, { a: 50 })], [2.15, K(28, 113, 36, { a: 100 })], [2.4, K(28, 113, 36, { a: 100 })], [2.8, K(18, 66, 27, { a: 72 })], [3.2, K(4, 12, 7, { a: 20 })], [3.45, K(1, 2, 0)]], null, W);
-    def('airsquat', { dur: 3.6, thumb: 2.25, cam: [-42, 6], pose: t => { const P = T(t); P.H = hipFrom(P.sh, P.kn, W); P.F = F; P.br = P.b; P.A = {}; const k = smooth(P.a, 0, 60); for (const s of SIDES) P.A[s] = { fk: 1, f: 3 + P.a * 1.26, a: 8 - 4 * k, e: 12 - 7 * k, r: 10 * (1 - k), t: 14 + 60 * k, g: { relax: 1 - k + .01, flat: k } }; return P; } });
+    def('airsquat', { reps: 1, dur: 3.6, thumb: 2.25, cam: [-42, 6], pose: t => { const P = T(t); P.H = hipFrom(P.sh, P.kn, W); P.F = F; P.br = P.b; P.A = {}; const k = smooth(P.a, 0, 60); for (const s of SIDES) P.A[s] = { fk: 1, f: 3 + P.a * 1.26, a: 8 - 4 * k, e: 12 - 7 * k, r: 10 * (1 - k), t: 14 + 60 * k, g: { relax: 1 - k + .01, flat: k } }; return P; } });
   }
   // ---------------------------------------------------------------- hip hinge drill
   {
     const W = .13, F = feet(W, 0, 6), HG = { k: .90, o: .100 }, K = (sh, kn, p, z, b = 0) => ({ sh, kn, p, nf: -p * .12, hy: z, b });
     const T = track(3.2, [[0, K(4, 11, 0, 0)], [.3, K(3, 17, 10, .08, 1)], [1.55, K(1, 21, 54, 1)], [1.9, K(1, 21, 54, 1)], [2.3, K(2, 18, 28, .34)], [2.62, K(3, 11, 2, .0)], [2.8, K(4, 11, 0, 0)]]);
-    def('hinge', { dur: 3.2, thumb: 1.7, cam: [-90, 4], pose: t => {
+    def('hinge', { reps: 1, dur: 3.2, thumb: 1.7, cam: [-90, 4], pose: t => {
       const P = T(t); P.H = hipFrom(P.sh, P.kn, W); P.F = F; P.br = P.b; const f = P;
       rig.torso(P); P.A = {}; for (const s of SIDES) rig.leg(s, F[s], P);
       for (const s of SIDES) { const hip = rig.at('thighB.' + s), kn = rig.at('shin.' + s), dir = kn.clone().sub(hip).normalize(), fr = v(0, -dir.z, dir.y).negate(); if (fr.z < 0) fr.negate();
@@ -141,7 +145,7 @@ export function makeMoves(rig) {
     const RW = { hy: .682, p: 40, fz: .350, bz: -.72, hl: 48, up: .062, x: .095 }, FL = foot('L', .12, RW.fz, 4), FR = { p: [-.12, 0, RW.bz + a2b], to: 8, hl: RW.hl };
     let sup; const base = { H: [0, RW.hy, 0], p: RW.p, sv: [5, 1, -3], y: 0, r: 0 };
     const T = track(3.8, [[0, { u: 0, b: 0 }], [.85, { u: 1, b: .2 }], [1.75, { u: 1, b: .3 }], [2.5, { u: .5, b: .6 }], [3.3, { u: 0, b: 1 }]]);
-    def('row', { dur: 3.8, thumb: 1.3, cam: [-52, 9], pose: t => {
+    def('row', { reps: 1, dur: 3.8, thumb: 1.3, cam: [-52, 9], pose: t => {
       const k = T(t), P = { ...base, H: [...base.H], F: { L: FL, R: FR }, nf: -12, br: k.b * .7 }; rig.torso(P);
       if (!sup) { // left elbow: the point on top of the thigh that the upper arm can just reach, so it really carries weight
         rig.leg('L', FL, P); const kn = rig.at('shin.L'), hip = rig.at('thighB.L'), td = kn.clone().sub(hip).normalize(), up = v(0, -td.z, td.y); if (up.y < 0) up.negate(); let el = kn.clone(), A;
@@ -157,7 +161,7 @@ export function makeMoves(rig) {
   const lyingFeet = (z, x = .13, o = {}) => ({ L: foot('L', x, z, 6, { lying: 1, ...o }), R: foot('R', x, z, 6, { lying: 1, ...o }) });
   {
     const F = lyingFeet(.50, .15), T = track(3.6, [[0, { u: 0, b: 1 }], [.95, { u: 1, b: .1 }], [1.35, { u: 1, b: .15 }], [3.0, { u: 0, b: .9 }]]);
-    def('floorpress', { dur: 3.6, thumb: .5, mat: [0, .02, .70, 1.62], cam: [-20, 35], pose: t => {
+    def('floorpress', { reps: 1, dur: 3.6, thumb: .5, mat: [0, .02, .70, 1.62], cam: [-20, 35], pose: t => {
       const k = T(t), P = lie({ F, br: k.b * .8 }); rig.torso(P);
       // the forearm stays vertical: the hand is always straight above the elbow, which swings up and in from the floor
       const A = 47, turn = 45 - 20 * k.u, ax = v(sin(turn), 0, -cos(turn)); // index finger side points in and towards the head, the palm towards the feet
@@ -170,7 +174,7 @@ export function makeMoves(rig) {
   }
   {
     const F = lyingFeet(.332, .13), hz = 0; const T = track(3.6, [[0, { u: 0, b: 1 }], [.95, { u: 1, b: .1 }], [1.45, { u: 1.0, b: .3 }], [1.95, { u: 1, b: .15 }], [3.25, { u: 0, b: .8 }]]);
-    def('bridge', { dur: 3.6, thumb: 1.4, mat: [0, -.03, .70, 1.65], cam: [-90, 7], pose: t => {
+    def('bridge', { reps: 1, dur: 3.6, thumb: 1.4, mat: [0, -.03, .70, 1.65], cam: [-90, 7], pose: t => {
       const k = T(t), ang = 29 * k.u; // the shoulders stay, the trunk turns about them
       const P = lie({ F, br: k.b * .6 }); const L = Math.hypot(SH.y, .0), sy = .098, sz = -SH.y; P.p = -90 - ang; P.H = [0, sy + sin(ang) * L * .985, sz + cos(ang) * L]; P.nf = 5 + ang * 1.04; P.sv = [-1 * k.u, 0, 1 * k.u];
       P.A = {}; for (const s of SIDES) P.A[s] = { ref: 'palm', p: [m[s] * .335, .012, .125], d: [m[s] * .10, 0, 1], n: [0, -1, 0], e: [m[s] * 1, .1, -.2], g: { flat: 1 }, cu: -3 }; return P;
@@ -178,7 +182,7 @@ export function makeMoves(rig) {
   }
   {
     const T0 = 9.6, half = T0 / 2, U = track(T0, [[0, { l: 0, b: .8 }], [.4, { l: 0, b: 1 }], [2.2, { l: 1, b: .1 }], [2.7, { l: 1, b: 0 }], [4.3, { l: 0, b: .8 }]]), kn0 = ls;
-    def('deadbug', { dur: T0, thumb: 2.4, mat: [0, -.05, .70, 1.70], cam: [-90, 6], pose: t => {
+    def('deadbug', { reps: 1, want: 7, dur: T0, thumb: 2.4, mat: [0, -.05, .70, 1.70], cam: [-90, 6], pose: t => {
       const a = U(t).l, b = U(t - half).l, br = U(t).b + U(t - half).b - .8; // a: right arm and left leg, b: left arm and right leg
       const P = lie({ F: {}, br: Math.max(0, br) * .7 }), hy = .098; const leg = (s, u) => { const h = 90 - 72 * u, kf = 90 - 84 * u, x = m[s] * lerp(.115, .10, u); const kz = lt * cos(h), ky = hy + lt * sin(h), sa = h - kf; return { ank: 1, p: [x, ky + ls * sin(sa), kz + ls * cos(sa)], pitch: -90 + sa * -1 + 12 * (1 - u) * 0 + lerp(18, 26, u), to: 2, k: [0, 1, .15] }; };
       P.F = { L: leg('L', a), R: leg('R', b) }; const arm = u => ({ fk: 1, f: 90 + 78 * u, a: lerp(2, 5, u), e: 4, r: 0, t: 8 + 10 * u, g: { flat: .6, relax: .4 }, cf: 4 * (1 - u) }); P.A = { R: arm(a), L: arm(b) }; return P;
@@ -194,7 +198,7 @@ export function makeMoves(rig) {
     const hx = .315, low = 3.3, T = track(3.2, [[0, { u: 0, b: 1 }], [1.5, { u: 1, b: .9 }], [1.72, { u: 1, b: .9 }], [2.6, { u: 0, b: .1 }], [2.95, { u: 0, b: .5 }]]);
     const puArm = (s, hz, u) => ({ ref: 'palm', p: [m[s] * hx, .012, hz], d: [m[s] * .06, 0, 1], n: [0, -1, 0], e: [m[s] * .55, .45, -1], g: { flat: 1 }, cf: 5 - 13 * u, cu: 2 }); const at = (sl, u) => { const P = line(sl, .10, 74 + 6 * u); P.p -= 4; P.sv = [6, 1, -4]; return P; }, hz = shoulders(at(low, 1)).mid.z - .095;
     const tops = bisect(10, 32, a => { const P = at(a, 0); P.A = { L: puArm('L', hz, 0) }; return 5 - elbowOf(P); });
-    def('pushup', { dur: 3.2, thumb: 1.6, mat: [0, .80, .70, 1.98], cam: [-68, 13], pose: t => {
+    def('pushup', { reps: 1, dur: 3.2, thumb: 1.6, mat: [0, .80, .70, 1.98], cam: [-68, 13], pose: t => {
       const k = T(t), sl = lerp(tops, low, k.u), P = at(sl, k.u); P.nf = -14 - 5 * k.u; P.br = k.b * .5; P.A = {};
       for (const s of SIDES) P.A[s] = puArm(s, hz, k.u); return P;
     } });
@@ -203,7 +207,7 @@ export function makeMoves(rig) {
     const BY = .90, low = 44, T = track(3.2, [[0, { u: 0, b: 1 }], [1.6, { u: 1, b: .9 }], [1.82, { u: 1, b: .9 }], [2.72, { u: 0, b: .1 }], [2.98, { u: 0, b: .5 }]]);
     const inArm = (s, z, u) => ({ ref: 'palm', p: [m[s] * .335, BY + .012, z], d: [m[s] * .05, 0, 1], n: [0, -1, 0], e: [m[s] * .75, -.1, -.9], g: { flat: 1 }, cf: 5 - 12 * u }), at = (sl, u) => { const P = line(sl, .11, 24 + 16 * u); P.p -= 4; P.sv = [6, 1, -4]; return P; };
     const hz = shoulders(at(low, 1)).mid.z + .16, tops = bisect(low + 4, 85, a => { const P = at(a, 0); P.A = { L: inArm('L', hz, 0) }; return 5 - elbowOf(P); });
-    def('incline', { dur: 3.2, thumb: 1.7, cam: [-74, 7], bench: { y: BY, z: hz - .075 }, pose: t => {
+    def('incline', { reps: 1, dur: 3.2, thumb: 1.7, cam: [-74, 7], bench: { y: BY, z: hz - .075 }, pose: t => {
       const k = T(t), P = at(lerp(tops, low, k.u), k.u); P.nf = -8 - 4 * k.u; P.br = k.b * .5; P.A = {};
       for (const s of SIDES) P.A[s] = inArm(s, hz, k.u); return P;
     } });
@@ -225,7 +229,7 @@ export function makeMoves(rig) {
     const want = .054 + lu * .995; let a = 0, b = 30; for (let i = 0; i < 24; i++) { const c = (a + b) / 2; shoulders(build(c, 0)).R.y > want ? b = c : a = c; } const sl = a; const sh = shoulders(build(sl, 0)).R;
     const SD = .19, T = track(7.6, [[0, { d: 1 }], [.3, { d: 1 }], [1.25, { d: 0 }], [6.2, { d: 0 }], [7.3, { d: 1 }]]);
     def('sideplank', { dur: 7.6, thumb: 3, mat: [-.15, 0, 2.0, .75], cam: [6, 9], pose: t => {
-      const k = T(t), br = breath(t - 1.2, 3.3), P = build(sl, br); const drop = SD * k.d; P.H[1] -= drop; // the hip goes down to the mat, both ends stay
+      const k = T(t), br = breath(t - 1.2, 3.8), P = build(sl, br); const drop = SD * k.d; P.H[1] -= drop; // the hip goes down to the mat, both ends stay
       const lg = Math.asin(drop / len) / D2R; P.r += lg; P.nf = 0; P.H[0] = .62 - Math.sqrt(len * len - (P.H[1] - yR - HX * sin(P.r)) ** 2) + HX * cos(P.r) + .017 * k.d; // the pelvis follows the legs, the waist bends until the shoulder is back over the elbow
       P.sl = k.d < .001 ? 0 : -bisect(0, 60, a => { P.sl = -a; const q = shoulders(P).R; return q.y - .054 - Math.sqrt(Math.max(0, (lu * .995) ** 2 - (q.x - sh.x) ** 2)); }, 14); P.nl = 3 - P.sl * .45;
       P.A = { R: { ref: 'wrist', p: [sh.x, .040, lf + .004], d: [0, -.03, 1], n: [0, -1, 0], e: [0, -1, -.05], g: { flat: .5, relax: .5 }, cu: 8 }, L: {} };
@@ -241,8 +245,8 @@ export function makeMoves(rig) {
   const straightFour = (P, s, z, o, n = 14) => (P.p = bisect(25, 110, p => { P.p = p; P.A = { [s]: fourHand(s, z, o) }; return elbowOf(P, s) - 5; }, n));
   const HANDZ = (() => { const P = four(); let z = .4; for (let i = 0; i < 6; i++) { straightFour(P, 'L', z + .058, { cf: 4 }); z = rig.at('uarmB.L').z; } return z; })(), FP = (() => { const P = four(); straightFour(P, 'L', HANDZ + .058, { cf: 4 }); return P.p; })();
   {
-    const T0 = 10, half = 5, U = track(T0, [[0, { l: 0, b: .8 }], [.35, { l: 0, b: 1 }], [1.6, { l: 1, b: .2 }], [2.6, { l: 1, b: .7 }], [3.6, { l: 1, b: .2 }], [4.8, { l: 0, b: .8 }]]), hz = HANDZ + .058;
-    def('birddog', { dur: T0, thumb: 2.6, mat: [0, .02, .70, 1.72], cam: [-76, 9], pose: t => {
+    const T0 = 10, half = 5, U = track(T0, [[0, { l: 0, b: .8 }], [.2, { l: 0, b: 1 }], [1.5, { l: 1, b: .2 }], [2.6, { l: 1, b: .7 }], [3.65, { l: 1, b: .2 }], [4.9, { l: 0, b: .8 }]]), hz = HANDZ + .058;
+    def('birddog', { reps: 1, want: 7, dur: T0, thumb: 2.6, mat: [0, .02, .70, 1.72], cam: [-76, 9], pose: t => {
       const A = U(t), B = U(t - half), a = A.l, b = B.l; // a: right arm, left leg
       const shift = .028 * (smooth(a, 0, .35) - smooth(b, 0, .35)); const P = four({ br: (A.b + B.b - .8) * .7 }); P.H = [-shift * 1, P.H[1], .004]; P.p = FP; P.r = 1.2 * (b - a); straightFour(P, b > a ? 'R' : 'L', hz, { cf: 4 }, 12);
       // support is right knee and left hand when a = 1, so weight moves towards the right knee
@@ -258,7 +262,7 @@ export function makeMoves(rig) {
   {
     const K = o => ({ a: 5, b: 0, c: -4, nf: -8, cf: 4, br: .5, ...o }), cat = K({ a: 15, b: 21, c: 17, nf: 30, cf: 12, br: 0 }), cow = K({ a: -15, b: -13, c: -9, nf: -16, cf: -3, br: 1 });
     const T = track(5.2, [[0, cow], [.35, cow], [2.35, cat], [2.75, cat], [4.95, cow]]);
-    def('catcow', { dur: 5.2, thumb: 2.6, mat: [0, .02, .70, 1.72], cam: [-90, 5], pose: t => {
+    def('catcow', { reps: 1, dur: 5.2, thumb: 2.6, mat: [0, .02, .70, 1.72], cam: [-90, 5], pose: t => {
       const P = T(t), l = T(t - .2), n = T(t - .35); P.sv = [P.a, l.b, l.c]; P.nf = n.nf; P.F = { L: kneelFoot('L', .115), R: kneelFoot('R', .115) }; P.br = l.br;
       // straight arms over fixed hands: solve the pelvic tilt, then share what is left between hips and shoulders
       const hz = HANDZ + .058; let dz = 0; for (let k = 0; k < 4; k++) { P.H = [0, KY + Math.sqrt(lt * lt - dz * dz) * .9995, dz]; straightFour(P, 'L', hz, { cf: l.cf }, 15); const e = HANDZ - rig.at('uarmB.L').z; dz = Math.max(-.02, Math.min(.02, dz + e * .7)); }
@@ -297,9 +301,10 @@ export function makeMoves(rig) {
     const K = (hy, hz, p, fz, fy, hl, fp, b = 0) => ({ H: [0, hy, hz], p, fz, fy, hl, fp, b });
     const st = hipFrom(1, 2, .115), low = [0, .452, -.405];
     const T = track(3.8, [[0, K(st[1], st[2], 0, f0.p[2], 0, 0, 0, 1)], [.10, K(st[1] - .001, .0, .5, f0.p[2], .006, 16, 0, 1)], [.28, K(st[1] - .012, -.008, 2, -.05, .065, 34, 8)], [.52, K(.805, -.15, 3, -.50, .045, 48, 4)], [.64, K(.725, -.235, 4, -.83, .016, 52, 0)], [.72, K(.70, -.262, 4, -.83, 0, 52, 0)], [1.15, K(.585, -.345, 5, -.83, 0, 60, 0)], [1.72, K(low[1], low[2], 6, -.83, 0, 68, 0)], [1.95, K(low[1], low[2], 6, -.83, 0, 68, 0)], [2.45, K(.66, -.29, 6, -.83, 0, 58, 0)], [2.68, K(.712, -.25, 5, -.82, .008, 52, 2)], [2.98, K(.893, -.045, 3, -.28, .075, 34, 10)], [3.20, K(st[1] - .003, -.004, .5, f0.p[2] - .012, .018, 8, 4)], [3.32, K(st[1], st[2], 0, f0.p[2], 0, 0, 0)]]);
-    def('lunge', { dur: 3.8, thumb: 1.8, cam: [68, 7], pose: t => {
+    def('lunge', { reps: 1, want: 6.8, dur: 7.6, thumb: 1.8, cam: [68, 7], pose: t => (t < 3.8 ? step(t) : flip(step(t - 3.8))) });
+    function step(t) {
       const P = T(t); P.H = Object.values(P.H); P.H[0] = .018 * smooth(P.hl, 0, 34); P.F = { L: foot('L', .115, 0, 4), R: { p: [f0.p[0], P.fy, P.fz], to: 4, hl: P.hl, pitch: P.fp, k: [-.02, -.05, 1] } }; P.br = P.b * .7; P.nf = -1; P.A = { L: hips('L', P), R: hips('R', P) }; return P;
-    } });
+    }
   }
   // ---------------------------------------------------------------- marching and walking
   const marchLeg = (s, u, x, hy, toe = 1) => { const h = 90 * u, kf = 90 * u; void hy; const base = foot(s, x, 0, 5); const kz = lt * sin(h), ky = hy - lt * cos(h), sa = -h * .92 * (1 - smooth(u, .12, .88)), an = v(m[s] * x, ky - ls * cos(sa), .012 * (1 - u) + kz + ls * sin(sa) * 1); return { base, an, pitch: 14 * Math.sin(Math.min(1, u) * Math.PI) * toe + 8 * u }; };
@@ -331,6 +336,95 @@ export function makeMoves(rig) {
     def('walk', { dur: T0, fps: 48, thumb: .52, cam: [-68, 5], tread: sp, pose: t => {
       const ph = t / T0, c = Math.cos(ph * 2 * Math.PI), P = { H: [.018 * Math.sin((ph - .05) * 2 * Math.PI) * 1, .926 - .015 * Math.cos((ph - .005) * 4 * Math.PI), 0], p: 3, y: -5 * c, r: 1.6 * Math.sin((ph - .05) * 2 * Math.PI), st: 11 * c, nt: -5 * c, nf: -2, br: .3, sl: -1.6 * Math.sin((ph - .05) * 2 * Math.PI) };
       P.F = { L: legW('L', ph), R: legW('R', ph + .5) }; const arm = x => ({ fk: 1, f: -1 + 24 * x, a: 9, e: 78 + 4 * x, r: 8, t: 8, g: { fist: .7, relax: .3 } }); const c2 = Math.cos((ph - .03) * 2 * Math.PI); P.A = { R: arm(c2), L: arm(-c2) }; return P;
+    } });
+  }
+
+  // ================================================================ stretches: in over 3 seconds, a long breathing hold that gives a little on every out-breath, back off, again
+  // u: 0 eased, 1 in the stretch. b: breath. Each loop starts eased.
+  const hold = (D = 12) => track(D, [[0, { u: 0, b: .2 }], [.3, { u: 0, b: .6 }], [3.1, { u: .93, b: .1 }], [4.8, { u: .935, b: 1 }], [6.6, { u: .97, b: 0 }], [8.1, { u: .972, b: 1 }], [D - 2.3, { u: 1, b: 0 }], [D - .2, { u: 0, b: .2 }]]);
+  const still = (id, o) => def(id, { dur: 12, fps: 12, ...o });
+  const near = (o, d, n) => { const p = o.clone(); return p.addScaledVector(d, n); };
+  // ---------------------------------------------------------------- lying hamstring stretch, right leg up
+  {
+    const T = hold(), FL = { ...foot('L', .13, .40, 6), lying: 1 };
+    still('hamstring', { thumb: 7, mat: [0, -.05, .70, 1.72], cam: [-78, 9], pose: t => {
+      const k = T(t), P = lie({ nf: 5, br: k.b * .8 }), th = lerp(83, 91, k.u), kf = lerp(54, 16, k.u), hip = v(-HX, .098, 0), td = v(0, sin(th), cos(th)), sa = th - kf, kn = near(hip, td, lt * .9995), an = kn.clone().add(v(0, sin(sa), cos(sa)).multiplyScalar(ls * .9995));
+      P.F = { L: FL, R: { ank: 1, p: an, k: [0, 1, -1.2], rel: 12 } };
+      // both hands wrap round the back of the thigh, well below the knee
+      const bk = v(0, -cos(th), sin(th)), c = near(hip, td, lt * .48); P.A = {};
+      for (const s of SIDES) { const q = m[s]; P.A[s] = { ref: 'wrist', p: near(c, bk, .016).add(v(q * .112, 0, 0)).addScaledVector(td, q * .012), d: bk.clone().add(v(-q * .30, 0, 0)).addScaledVector(td, .25), n: v(-q, 0, 0).addScaledVector(bk, -.35), e: [q * .9, .1, .1], g: { relax: .75, grip: .25 }, cf: 15, cu: -3 }; } return P;
+    } });
+  }
+  // ---------------------------------------------------------------- figure four, right ankle over the left thigh
+  {
+    const T = hold();
+    still('figurefour', { thumb: 7, mat: [0, -.05, .70, 1.72], cam: [-74, 26], pose: t => {
+      const k = T(t), P = lie({ nf: 5, br: k.b * .8 }), th = lerp(82, 98.5, k.u), kf = lerp(92, 100, k.u), hip = v(HX, .098, 0), td = v(0, sin(th), cos(th)), sa = th - kf, kn = near(hip, td, lt * .9995), an = kn.clone().add(v(0, sin(sa), cos(sa)).multiplyScalar(ls * .9995));
+      const fr = v(0, cos(th), -sin(th)), bk = fr.clone().negate(), aR = near(hip, td, lt * .80).addScaledVector(fr, .098).add(v(.045, 0, 0));
+      P.F = { L: { ank: 1, p: an, k: [0, 1, -.3], rel: 14 }, R: { ank: 1, p: aR, k: [-1, .25, .30], rel: -4 } };
+      const c = near(hip, td, lt * .50); P.A = {};
+      for (const s of SIDES) { const q = m[s]; P.A[s] = { ref: 'wrist', p: near(c, bk, .016).add(v(q * .112, 0, 0)).addScaledVector(td, q * .012), d: bk.clone().add(v(-q * .30, 0, 0)).addScaledVector(td, .2), n: v(-q, 0, 0).addScaledVector(bk, -.35), e: [q * .9, .1, .1], g: { relax: .75, grip: .25 }, cf: 15, cu: -3 }; } return P;
+    } });
+  }
+  // ---------------------------------------------------------------- calf stretch at a wall, right leg back
+  {
+    const T = hold(), WZ = .345, za = -.52, zb = .0, len = lt + ls, hy = 1.33;
+    still('calf', { thumb: 7, cam: [-112, 7], wall: { x: 0, z: WZ, w: .95, h: 1.72, plane: [2, -1, WZ] }, pose: t => {
+      const k = T(t), a = lerp(18.5, 25, k.u), x = .10, l = Math.sqrt((len * .9985) ** 2 - (x - HX) ** 2), P = { H: [0, ANK + l * cos(a), za + l * sin(a)], p: lerp(7, 13, k.u), nf: -4, br: k.b * .7, F: { R: foot('R', x, za, 0), L: foot('L', x, zb, 4) } }; P.A = {};
+      for (const s of SIDES) { const q = m[s]; P.A[s] = { ref: 'palm', p: [q * .20, hy, WZ - .012], d: [0, 1, .0], n: [0, 0, 1], e: [q * .35, -1, -.25], g: { flat: 1 }, cu: -4, cf: 2 }; } return P;
+    } });
+  }
+  // ---------------------------------------------------------------- chest stretch at a wall, right arm
+  {
+    const T = hold(), WX = -.745, F = { L: foot('L', .13, -.03, 14), R: foot('R', .13, .03, -4) }, hand = [WX + .012, 1.395, -.235];
+    still('chest', { thumb: 7, cam: [38, 9], wall: { x: WX, z: -.32, w: 1.15, h: 1.78, turn: 1, plane: [0, 1, WX] }, pose: t => {
+      const k = T(t), tw = lerp(-20, 8, k.u), P = { H: [0, hipFrom(1, 4, .13)[1] - .004, .0], p: 1, y: tw * .55, st: tw * .45, nt: tw * .15 + 6 * k.u, nf: 0, br: k.b * .9, F };
+      P.A = { L: relaxed('L', { a: 10, e: 12 }), R: { ref: 'palm', p: hand, d: [0, .45, -.89], n: [-1, 0, 0], e: [0, -.55, -1], g: { flat: 1 }, cu: -9 } }; P.H[0] = bisect(-.12, .14, x => { P.H[0] = x; return 7 - elbowOf(P, 'R'); }, 14); return P; // his weight shifts a little so that the arm stays long
+    } });
+  }
+  // ---------------------------------------------------------------- deep squat hold
+  {
+    const W = .205, T = hold(), F0 = feet(W, 0, 24);
+    still('squathold', { thumb: 7, cam: [-34, 7], pose: t => {
+      const k = T(t), P = { H: hipFrom(lerp(26, 30, k.u), lerp(119, 131, k.u), W), p: lerp(40, 32, k.u), sv: [3, 2, lerp(1, -2, k.u)], nf: lerp(-22, -18, k.u), br: k.b * .9 }; const o = { ko: lerp(3, 9, k.u) }; P.F = { L: { ...F0.L, ...o }, R: { ...F0.R, ...o } };
+      rig.torso(P); for (const s of SIDES) rig.leg(s, P.F[s], P); P.A = {};
+      for (const s of SIDES) { // elbow on the inside of the knee, hands together in front of the breastbone
+        const q = m[s], kn = rig.at('shin.' + s), hip = rig.at('thighB.' + s), inner = kn.clone().lerp(hip, .10).add(v(-q * .080, .030, -.005)); let A, sh = shoulders(P)[s];
+        for (let i = 0; i < 5; i++) { const el = near(sh, inner.clone().sub(sh).normalize(), lu), x = q * .016, dx = x - el.x, r = Math.sqrt(Math.max(.01, lf * lf - dx * dx)), w = el.clone().add(v(dx, r * .90, r * .436)); A = { ref: 'wrist', p: w, d: [-q * .02, .93, .36], n: [-q, 0, 0], e: el.clone().sub(sh.clone().add(w).multiplyScalar(.5)), g: { flat: 1 }, cu: -4, cf: 6 }; rig.arm(s, A); sh = rig.at('uarmB.' + s); }
+        P.A[s] = A; } return P;
+    } });
+  }
+  // ---------------------------------------------------------------- thread the needle, right arm
+  {
+    const D = 13, hz = HANDZ + .058, K = (u, w, h, b) => ({ u, w, h, b }); // u: trunk down and turned, w: hand across, h: hand lifted
+    const T = track(D, [[0, K(0, 0, 0, .3)], [.3, K(0, 0, 0, .8)], [1.1, K(.10, .16, 1, .6)], [2.2, K(.55, .66, .5, .3)], [3.4, K(.95, .97, 0, 0)], [5.1, K(.955, .975, 0, 1)], [6.9, K(.98, .99, 0, 0)], [8.5, K(.982, .99, 0, 1)], [10.1, K(1, 1, 0, 0)], [11.2, K(.55, .60, .6, .3)], [12.2, K(.08, .12, .9, .4)], [12.9, K(0, 0, 0, .3)]]);
+    const pose = (k, pp, nl) => {
+      const u = k.u, P = four({ br: k.b * .8 }); P.H = [lerp(0, .01, u), KY + lt * .9995 - .006 * u, lerp(0, -.045, u)]; P.p = lerp(FP, pp, u); P.sv = [lerp(5, 8, u), lerp(0, 6, u), lerp(-4, -2, u)]; P.r = -6 * u; P.st = 42 * u; P.nf = lerp(-8, -4, u); P.hq = mul(ry(-6), rx(nl), basis(v(0, 1, 0), v(0, 0, 1)), ry(-12)); P.hw = smooth(u, 0, 1);
+      P.F = { L: kneelFoot('L', .125), R: kneelFoot('R', .125) }; const s = shoulders(P), st = v(-.205, .012, hz), en = v(s.R.x + .60, .034, s.R.z + .12), p = st.clone().lerp(en, k.w); p.y += .05 * k.h * (1 - .4 * u); const ro = 180 * smooth(k.w, .1, .8);
+      P.A = { L: fourHand('L', hz - .02, { p: [.275, .012, hz - .02], e: [1, .3, -.5], cf: 4 }), R: { ref: 'palm', p, d: v(.03, 0, 1).lerp(v(1, .0, .22), smooth(k.w, 0, .7)), n: [0, -cos(ro), TN * sin(ro)], e: [-.25, .12, -1], g: { flat: 1 - .5 * u, relax: .01 + .5 * u }, cf: lerp(4, 0, u), cu: -8 * u } }; return P;
+    }, TN = -1, full = K(1, 1, 0, 0); let pe, ne;
+    still('threadneedle', { dur: D, thumb: 9, mat: [.13, .02, 1.14, 1.72], cam: [52, 14], pose: t => {
+      if (pe === undefined) for (let i = 0, n = 20; i < 3; i++) { // the shoulder and the side of the head come to rest on the mat
+        pe = bisect(80, 125, a => { const P = pose(full, a, n); rig.torso(P); rig.arm('R', P.A.R); return .066 - rig.at('uarmB.R').y; }); ne = n = bisect(-20, 60, a => { rig.torso(pose(full, pe, a)); return .080 - rig.at('head').add(ap(rig.Q('head'), v(0, .085, .035))).y; }); }
+      return pose(T(t), pe, ne);
+    } });
+  }
+  // ---------------------------------------------------------------- cobra
+  {
+    const D = 11, T = hold(D), HY = .124, legs = x => { const f = s => ({ ank: 1, p: [m[s] * x, .074, -Math.sqrt((lt + ls) ** 2 * .998 - .03 ** 2)], pitch: 156, to: -2, k: [0, -1, .02] }); return { L: f('L'), R: f('R') }; }; let hz;
+    const trunk = u => ({ H: [0, HY, 0], p: lerp(92, 89, u), sv: [lerp(-4, -17, u), lerp(-5, -15, u), lerp(-3, -11, u)], nf: lerp(2, -14, u) });
+    still('cobra', { dur: D, thumb: 6, mat: [0, -.13, .70, 1.98], cam: [-66, 9], pose: t => {
+      const k = T(t), P = trunk(k.u); P.br = k.b * .6; P.F = legs(.11); hz ??= shoulders(trunk(0)).mid.z + .035; P.A = {};
+      for (const s of SIDES) P.A[s] = { ref: 'palm', p: [m[s] * .225, .012, hz], d: [m[s] * .04, 0, 1], n: [0, -1, 0], e: [m[s] * .30, .2, -1], g: { flat: 1 }, cu: -5, cf: -3 }; return P;
+    } });
+  }
+  // ---------------------------------------------------------------- seated butterfly
+  {
+    const T = hold();
+    still('butterfly', { thumb: 7, mat: [0, .12, 1.05, 1.0], cam: [-30, 13], pose: t => {
+      const k = T(t), P = { H: [0, .104, 0], p: lerp(-4, 12, k.u), sv: [4, 2, lerp(1, 0, k.u)], nf: lerp(0, -4, k.u), br: k.b }; P.F = {}; P.A = {};
+      for (const s of SIDES) { const q = m[s], an = v(q * .104, .056, .315); P.F[s] = { ank: 1, p: an, roll: -q * 84, pitch: 0, to: 4, k: [q, lerp(.62, .40, k.u), .12] };
+        P.A[s] = { ref: 'grip', p: [q * .085, .144, .332], d: [-q * .12, -.62, .75], n: [-q * .25, -.8, -.5], e: [q * 1, -.1, -.35], g: { relax: .7, grip: .3 }, cf: 6 }; } return P;
     } });
   }
   return M;

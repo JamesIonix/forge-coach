@@ -59,7 +59,7 @@ section .rows{margin-top:14px}
 .rows button{display:grid;grid-template-columns:72px 1fr;gap:14px;align-items:center;width:100%;min-height:80px}
 .thumb{display:block;width:72px;height:72px;object-fit:contain}
 .rows b,.rows .soft,.line b,.line .soft{display:block}
-.line{display:flex;width:100%;justify-content:space-between;align-items:center;gap:16px;min-height:76px}
+.line{display:flex;width:100%;justify-content:space-between;align-items:center;gap:16px;min-height:76px;padding-block:10px}
 .switch{flex:none;width:56px;height:32px;border-radius:16px;border:2px solid var(--soft);position:relative;transition:background .2s,border-color .2s}
 .switch::after{content:"";position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:var(--soft);transition:transform .24s var(--ease),background .2s}
 [aria-checked=true] .switch{background:var(--ink);border-color:var(--ink)}
@@ -114,6 +114,7 @@ main .stage,.page .stage{-webkit-mask-image:linear-gradient(#000 calc(100% - 16p
 .edge{position:absolute;inset:12px 22px auto;max-width:556px;margin:auto;height:6px;background:var(--iron2)}
 .edge i{display:block;height:100%;background:var(--chalk);transform-origin:0 50%;transition:transform .22s linear}
 #train h1{font-size:clamp(25px,7.4vw,32px)}
+#train .head h1.long{font-size:clamp(20px,5.8vw,26px);font-stretch:98%;line-height:1.2}
 .head>div{display:flex;justify-content:space-between;align-items:flex-end;gap:14px}.head>div+div{align-items:baseline;margin-top:4px}
 .head p{color:var(--chalk2);font-size:17px}.head .note{text-align:right;font-weight:620;color:var(--chalk);white-space:nowrap}.head .tally{height:27px;flex:none}
 .count{flex:1;min-height:0;display:flex;align-items:center;justify-content:space-between}
@@ -121,8 +122,15 @@ main .stage,.page .stage{-webkit-mask-image:linear-gradient(#000 calc(100% - 16p
 .count output{display:block;font-weight:800;font-stretch:78%;font-size:clamp(92px,15.5dvh,168px);line-height:.86;letter-spacing:-.03em;font-feature-settings:"tnum","lnum"}
 .count span{display:block;margin-top:6px;font-size:17px;color:var(--chalk2)}
 .count button{flex:none;width:72px;height:72px;border-radius:50%;background:var(--iron2);text-align:center;font-size:34px;line-height:1;font-weight:500}
+/* Hands-free: the get-ready number is quieter than the working one, and rest keeps its number beside the last set */
+.ready.auto .count output{color:var(--chalk2)}
+.count output.word{font-size:clamp(48px,14vw,64px);line-height:1.1;letter-spacing:-.02em}
+.head .mini{font-weight:800;font-stretch:78%;font-size:30px;line-height:1;color:var(--chalk2);font-feature-settings:"tnum"}
+.split{gap:12px}.count.split>div{flex:0 1 auto;text-align:left}.count.split output{font-size:clamp(64px,11.5dvh,108px)}
+.split .did{display:flex;align-items:center;gap:6px;margin-left:auto}.did p{min-width:72px;text-align:center}.did b{display:block;font-weight:760;font-size:28px;line-height:1}.count .did span{margin-top:3px;font-size:15px}
+.count .did button{width:56px;height:56px;font-size:28px}
 .count.small output{font-size:clamp(56px,8dvh,72px)}
-.ask{font-weight:660;font-size:18px;margin-bottom:10px}
+.ask{font-weight:660;font-size:clamp(16px,4.55vw,18px);margin-bottom:10px}
 .five{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}.three{display:grid;grid-template-columns:1fr 1.22fr 1fr;gap:8px}.three button,.five button{white-space:nowrap}
 .three.even{grid-template-columns:1fr 1fr 1.12fr}
 .three button,.five button{min-height:68px}
@@ -135,7 +143,7 @@ main .stage,.page .stage{-webkit-mask-image:linear-gradient(#000 calc(100% - 16p
 @keyframes flash{0%{background:var(--chalk);color:var(--iron)}100%{background:var(--iron)}}
 #train.learn .floor{height:auto;max-height:66dvh;overflow:auto}
 .learn .steps{margin:12px 0 18px;font-size:18px}.learn .how,.finish .top,.finish .stage{display:none}
-#train.learn .in{height:auto;padding-bottom:calc(20px + var(--safe))}
+#train.learn .in{height:auto;padding-bottom:calc(20px + var(--safe))}#train.learn.auto .in{padding-bottom:calc(6px + var(--safe))}
 #train.finish .floor{height:100%;overflow:auto}
 #train.finish .in{height:auto;min-height:100%;padding-top:calc(40px + env(safe-area-inset-top));padding-bottom:calc(20px + var(--safe))}
 .won{flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:28px}

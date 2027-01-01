@@ -32,7 +32,7 @@ function move(ex, t, v) {
   return t;
 }
 export function state(logs, date) {
-  const t = {}, pain = {}, good = {}, notes = [];
+  const t = {}, pain = {}, good = {}, felt = {}, held = {}, notes = [];
   const past = logs.filter(l => isWork(l) && l.date < date).sort(order);
   let prev = null;
   for (const [id, e] of Object.entries(EX)) t[id] = { sets: e.start[0], reps: e.start[1] };
@@ -43,6 +43,7 @@ export function state(logs, date) {
     if (prev) rust(between(prev, d));
     const rank = { pain: 0, down: 1, hold: 2, up: 3, up2: 4 }, v = {};
     for (const l of byDay[d]) for (const it of l.items) {
+      if (EX[it.ex]?.stretch && it.done.length && Math.min(...it.done) >= it.target.reps) { held[it.ex] = (held[it.ex] || 0) + 1; continue; }
       if (it.warm || !EX[it.ex] || EX[it.ex].easy) continue;
       if (!it.done.length && !it.pain) continue;
       const j = judge(it.ex, it);
@@ -51,6 +52,7 @@ export function state(logs, date) {
     for (const [id, { j, it }] of Object.entries(v)) {
       if (j === 'pain') { pain[id] = { date: d, where: it.pain }; good[id] = 0; t[id] = move(id, t[id], 'down'); continue; }
       if (j !== 'down' && it.effort !== 'hard') good[id] = (good[id] || 0) + 1;
+      if (it.effort) felt[id] = it.effort;
       const before = t[id];
       // An easy day or a coach change never inflates the target.
       if (it.target.reps < before.reps && (j === 'up' || j === 'up2')) continue;
@@ -63,7 +65,8 @@ export function state(logs, date) {
     prev = d;
   }
   if (prev) rust(between(prev, date));
-  return { t, pain, good, last: prev, first: past[0]?.date || null, changes: notes, past };
+  for (const [id, n] of Object.entries(held)) t[id] = { sets: 1, reps: Math.min(EX[id].hi, EX[id].start[1] + 5 * Math.floor(n / 2)) };
+  return { t, pain, good, felt, last: prev, first: past[0]?.date || null, changes: notes, past };
 }
 const hurtBack = (s, date) => ['deadlift', 'swing'].some(id => s.pain[id] && between(s.pain[id].date, date) < 14);
 export const swingReady = (s, date) => (s.good.deadlift || 0) >= 5 && !hurtBack(s, date);
@@ -105,27 +108,31 @@ export function planDay(logs, date, opt = {}) {
       if (['airsquat', 'hinge'].includes(id)) sets = Math.max(3, sets);
       const o = ov.find(o => o.ex === id && o.action === 'set'); if (o) { sets = o.sets ?? sets; reps = o.reps ?? reps; }
       if (easy && !EX[id].easy) sets = Math.max(2, sets - 1);
-      items.push({ ex: id, sets, reps });
+      items.push({ ex: id, sets, reps, rest: o?.rest ?? restFor(id, s.felt[id]) });
     }
-    fit(items, S.rest, easy);
+    for (const id of S.cool || []) if (!ov.some(o => o.ex === id && o.action === 'block')) items.push({ ex: id, sets: 1, reps: s.t[id].reps, rest: 8, cool: true });
+    fit(items, s.felt, easy);
     return { slot, key, name: S.name, items, minutes: Math.round(seconds(items) / 60) };
   };
   return { date, am: build(am, 'am'), pm: build(pm, 'pm'), why: [...new Set(why)], changes: s.changes, week: weekNo + 1, easy: !!easy, state: s };
 }
 const work = i => i.sets * i.reps * EX[i.ex].sides * (EX[i.ex].kind === 'hold' ? 1 : EX[i.ex].sec);
-export const seconds = items => items.reduce((a, i) => a + work(i) + i.sets * (i.rest || 0), 0);
-function fit(items, [lo, hi], light) {
-  // Rest is set so every session lands at about 20 minutes. Stretches get a short, fixed rest.
-  const main = items.filter(i => !i.warm), hard = main.filter(i => !EX[i.ex].easy), goal = 1200 - seconds(items.filter(i => i.warm));
-  if (main.length === 1 && main[0].ex === 'walk') { main[0].rest = 0; return; }
-  main.forEach(i => i.rest = 10);
-  for (let n = 0; n < 40; n++) {
-    const sets = hard.reduce((a, i) => a + i.sets, 0);
-    const r = (goal - main.reduce((a, i) => a + work(i), 0) - 10 * main.filter(i => EX[i.ex].easy).reduce((a, i) => a + i.sets, 0)) / Math.max(1, sets);
-    if (r < lo) { const big = hard.filter(i => i.sets > 2).sort((a, b) => work(b) - work(a))[0]; if (big) { big.sets--; continue; } }
-    if (r > hi * 1.1) { const small = main.filter(i => i.sets < 4 && !EX[i.ex].bell && (EX[i.ex].easy || !light)).sort((a, b) => a.sets - b.sets)[0]; if (small) { small.sets++; continue; } }
-    hard.forEach(i => i.rest = Math.round(clamp(r, lo, hi) / 5) * 5); return;
-  }
+export const seconds = items => items.reduce((a, i) => a + work(i) + i.sets * ((i.rest || 0) + (i.ex === 'walk' ? 0 : 5)), 0);
+// Rest follows how the exercise felt last time. Lifting the bell gets longer than bodyweight.
+export function restFor(id, felt) {
+  const x = EX[id]; if (id === 'walk') return 0; if (x.easy) return 8;
+  return (x.bell ? { easy: 45, right: 75, hard: 105 } : { easy: 30, right: 45, hard: 75 })[felt] || (x.bell ? 75 : 45);
+}
+function fit(items, felt, light) {
+  // At most about 20 minutes. Spare time goes on more stretching, then on a set of what felt easy, never on sitting about.
+  const long = () => seconds(items), main = items.filter(i => !i.warm && !i.cool && !EX[i.ex].easy), cool = items.filter(i => i.cool);
+  if (items[0].ex === 'walk') return;
+  for (let n = 0; n < 40 && long() > 1290; n++) { const big = main.filter(i => i.sets > 2).sort((a, b) => work(b) - work(a))[0]; if (!big) break; big.sets--; }
+  while (long() > 1290 && cool.length > 1) items.splice(items.indexOf(cool.pop()), 1);
+  const room = i => long() + work(i) / i.sets + i.rest + 5 <= 1230;
+  for (const i of cool) if (room(i)) i.sets = 2;
+  if (!light) for (const i of main) if (i.sets < 4 && !EX[i.ex].bell && felt[i.ex] === 'easy' && room(i)) i.sets++;
+  if (!main.length) for (const i of cool) if (room(i)) i.sets = 3;
 }
 export const amount = (id, sets, reps) => { const e = EX[id]; if (id === 'walk') return '20 minutes'; const u = e.kind === 'hold' ? ' sec' : ''; return `${sets > 1 ? sets + ' × ' : ''}${reps}${u || (sets > 1 ? '' : ' reps')}${e.sides > 1 ? ' each side' : ''}`; };
 export const lifted = l => isWork(l) ? l.items.reduce((a, i) => a + (EX[i.ex]?.bell && EX[i.ex].kind === 'reps' ? i.done.reduce((p, q) => p + q, 0) * EX[i.ex].sides * (l.bell || 0) : 0), 0) : 0;

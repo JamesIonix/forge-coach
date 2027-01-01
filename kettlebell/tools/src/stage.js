@@ -14,7 +14,7 @@ export class Solver { // no WebGL in here: also used by the checks in node
   solve(mv, t) { return this.pose(mv.pose(((t % mv.dur) + mv.dur) % mv.dur)); }
   solveIntro(mv, t) { return this.pose(mv.intro.pose(Math.max(0, Math.min(mv.intro.dur, t)))); }
   pose(P) { const R = this.rig; R.pose(P); this.skin.shanks = [...'LR'].map(s => [R.at('shin.' + s), R.at('foot.' + s)]); return P; }
-  frame(mv, t, intro) { if (intro) this.solveIntro(mv, t); else this.solve(mv, t); const f = this.floor(mv); if (typeof f === 'function') { this.skin.run(this.rig.matrices(), (x, z) => (this.bz(z, mv) ? mv.bench.y : 0)); } else this.skin.run(this.rig.matrices(), f); return this.skin; }
+  frame(mv, t, intro) { if (intro) this.solveIntro(mv, t); else this.solve(mv, t); const f = this.floor(mv); if (typeof f === 'function') { this.skin.run(this.rig.matrices(), (x, z) => (this.bz(z, mv) ? mv.bench.y : 0)); } else this.skin.run(this.rig.matrices(), f, mv.wall && mv.wall.plane); return this.skin; }
   bz(z, mv) { return z > mv.bench.z + .035 && z < mv.bench.z + .3; }
   extent(mv, n = 16) { // points that must stay in frame
     const k = mv.intro ? 8 : 0;
@@ -27,6 +27,7 @@ export class Solver { // no WebGL in here: also used by the checks in node
       if (R.bq) { add(R.bp, .09); add(R.bp.clone().add(new Vector3(0, BELL.cy - BELL.grip, 0).applyQuaternion(R.bq)), .11); }
     }
     if (mv.bench) for (const x of [-.45, .45]) for (const z of [0, .34]) for (const y of [0, mv.bench.y]) add(new Vector3(x, y, mv.bench.z + z), .02);
+    if (mv.wall) { const { x, z, w, h, turn } = mv.wall; for (const q of [-w / 2, w / 2]) for (const y of [0, h]) add(new Vector3(x + (turn ? 0 : q), y, z + (turn ? q : 0)), .0); }
     if (mv.mat) { const [cx, cz, w, l] = mv.mat; for (const x of [-1, 1]) for (const z of [-1, 1]) add(new Vector3(cx + x * w / 2, 0, cz + z * l / 2), .0); }
     return pts;
   }
@@ -45,7 +46,7 @@ export class Stage {
     this.fill = new DirectionalLight(0xe4eeff, .55); s.add(this.fill, this.fill.target);
     this.glow = new Mesh(new CircleGeometry(1, 48), new MeshBasicMaterial({ transparent: true, vertexColors: true, depthWrite: false })); { const n = this.glow.geometry.attributes.position.count, a = new Float32Array(n * 4); for (let i = 0; i < n; i++) { a[i * 4] = a[i * 4 + 1] = a[i * 4 + 2] = 1; a[i * 4 + 3] = i ? 0 : 1; } this.glow.geometry.setAttribute('color', new BufferAttribute(a, 4)); this.glow.rotation.x = -Math.PI / 2; this.glow.renderOrder = -2; s.add(this.glow); }
     this.ground = new Mesh(new PlaneGeometry(8, 8), new ShadowMaterial({ opacity: .3, depthWrite: false })); this.ground.rotation.x = -Math.PI / 2; this.ground.receiveShadow = true; this.ground.renderOrder = -1; s.add(this.ground);
-    this.props = new Group(); s.add(this.props); this.cam = new PerspectiveCamera(24, 1, .3, 30); this.theme(false);
+    this.side = 1; this.props = new Group(); s.add(this.props); this.cam = new PerspectiveCamera(24, 1, .3, 30); this.theme(false);
   }
   mat(o, k = 1) { const m = new MeshStandardMaterial(o); m.onBeforeCompile = sh => { sh.uniforms.rim = this.rim; sh.uniforms.rimC = this.rimC; sh.fragmentShader = 'uniform float rim;uniform vec3 rimC;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `float rf=pow(1.-clamp(dot(normalize(vViewPosition),normal),0.,1.),3.);outgoingLight+=rim*${k.toFixed(2)}*rf*(diffuseColor.rgb*.8+.10)*rimC*(.45+.55*clamp(normal.y+.5,0.,1.));\n#include <opaque_fragment>`); }; m.customProgramCacheKey = () => 'rim' + k; return m; }
   theme(dark) { this.dark = dark; this.rim.value = dark ? 1.3 : .35; this.hemi.intensity = dark ? 1.65 : 1.8; this.ground.material.opacity = dark ? .55 : .26; this.glow.material.color.set(dark ? '#5a6063' : '#ffffff'); this.glow.material.opacity = dark ? .5 : .55; this.bellMat.color.set(dark ? '#3a3d40' : '#26282a'); }
@@ -55,19 +56,22 @@ export class Stage {
     const add = (g, col, x, y, z, o = {}) => { const q = new Mesh(g, this.mat({ color: lin(col), roughness: .95, ...o }, .3)); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; p.add(q); return q; };
     if (mv.mat) { const [cx, cz, w, l] = mv.mat; add(rbox(w, l, MATH, .035), '9aa59f', cx, -MATH - .0005, cz); r = 1.35; }
     if (mv.bench) { const { y, z } = mv.bench, w = .98; add(rbox(w, .36, .038, .012), 'b99b78', 0, y - .038, z + .17); add(new BoxGeometry(w - .05, y - .038 - .09, .31), 'dcdad4', 0, (y - .038 + .09) / 2, z + .19); add(new BoxGeometry(w - .06, .09, .26), '8f9392', 0, .045, z + .20); for (const x of [0]) add(new BoxGeometry(.004, y - .16, .004), 'a5a7a5', x, (y + .05) / 2, z + .0345); r = 1.1; }
+    if (mv.wall) { const { x, z, w, h, turn, plane } = mv.wall, T = .05, o = plane[1] * -T / 2, g = (a, y, b) => new BoxGeometry(turn ? b : a, y, turn ? a : b), at = k => [x + (turn ? o + k : 0), z + (turn ? 0 : o + k)]; let [a, b] = at(0); add(g(w, h, T), 'e9eae5', a, h / 2, b); [a, b] = at(plane[1] * .006); add(g(w + .004, .09, T), 'a9aeaa', a, .045, b); r = 1.15; }
     this.marks = null; if (mv.tread) { this.marks = []; for (let i = 0; i < 9; i++) { const q = new Mesh(new PlaneGeometry(.62, .022), new MeshBasicMaterial({ transparent: true, depthWrite: false })); q.rotation.x = -Math.PI / 2; q.renderOrder = -1.5; p.add(q); this.marks.push(q); } }
     const c = new Vector3(); let lo = [9, 9, 9], hi = [-9, -9, -9]; for (const q of this.pts) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], q[i] - q[3]); hi[i] = Math.max(hi[i], q[i] + q[3]); } c.set((lo[0] + hi[0]) / 2, (Math.max(lo[1], base) + hi[1]) / 2, (lo[2] + hi[2]) / 2); this.center = c; this.lo = lo; this.hi = hi;
-    this.glow.position.set(c.x, base - .001, c.z); this.glow.scale.setScalar(r * 1.25); this.span = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
+    this.glow.position.set(c.x * this.side, base - .001, c.z); this.glow.scale.setScalar(r * 1.25); this.span = Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2;
     this.yaw = mv.cam[0]; this.pitch = mv.cam[1]; return mv;
   }
+  // show the other side of the body: everything is reflected, the bell keeps its lettering because it is the same left and right
+  flip(on) { this.side = on ? -1 : 1; this.body.scale.x = this.props.scale.x = this.side; this.glow.position.x = this.center ? this.center.x * this.side : 0; }
   // place the camera so that every phase of the movement fits
-  frameUp(aspect, yaw = this.yaw, pitch = this.pitch, pad = 1.06) {
-    const cam = this.cam, a = yaw * D2R, b = pitch * D2R, dir = new Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)), f = dir.clone().negate(), r = new Vector3().crossVectors(f, new Vector3(0, 1, 0)).normalize(), u = new Vector3().crossVectors(r, f);
-    const tv = Math.tan(cam.fov * D2R / 2) / pad, th = tv * aspect; let x = 0, y = 0, d = 3; const c = this.center, q = new Vector3();
+  frameUp(aspect, yaw = this.yaw, pitch = this.pitch, pad = 1.06) { // yaw: as seen on screen, so the stored yaw has to be reflected by the caller
+    const sx = this.side, cam = this.cam, a = yaw * D2R, b = pitch * D2R, dir = new Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)), f = dir.clone().negate(), r = new Vector3().crossVectors(f, new Vector3(0, 1, 0)).normalize(), u = new Vector3().crossVectors(r, f);
+    const tv = Math.tan(cam.fov * D2R / 2) / pad, th = tv * aspect; let x = 0, y = 0, d = 3; const c = this.center.clone().setX(this.center.x * sx), q = new Vector3();
     // a few rounds: find the distance and the shift that centre the extreme points
     for (let it = 0; it < 5; it++) {
-      let l = 1e9, R = -1e9, lo = 1e9, hi = -1e9, need = 0; for (const p of this.pts) { q.set(p[0] - c.x, p[1] - c.y, p[2] - c.z); const px = q.dot(r) - x, py = q.dot(u) - y, pz = q.dot(dir), z = d - pz; l = Math.min(l, (px - p[3]) / z); R = Math.max(R, (px + p[3]) / z); lo = Math.min(lo, (py - p[3]) / z); hi = Math.max(hi, (py + p[3]) / z); }
-      x += (l + R) / 2 * d; y += (lo + hi) / 2 * d; for (const p of this.pts) { q.set(p[0] - c.x, p[1] - c.y, p[2] - c.z); const px = Math.abs(q.dot(r) - x) + p[3], py = Math.abs(q.dot(u) - y) + p[3]; need = Math.max(need, q.dot(dir) + px / th, q.dot(dir) + py / tv); } d = need;
+      let l = 1e9, R = -1e9, lo = 1e9, hi = -1e9, need = 0; for (const p of this.pts) { q.set(p[0] * sx - c.x, p[1] - c.y, p[2] - c.z); const px = q.dot(r) - x, py = q.dot(u) - y, pz = q.dot(dir), z = d - pz; l = Math.min(l, (px - p[3]) / z); R = Math.max(R, (px + p[3]) / z); lo = Math.min(lo, (py - p[3]) / z); hi = Math.max(hi, (py + p[3]) / z); }
+      x += (l + R) / 2 * d; y += (lo + hi) / 2 * d; for (const p of this.pts) { q.set(p[0] * sx - c.x, p[1] - c.y, p[2] - c.z); const px = Math.abs(q.dot(r) - x) + p[3], py = Math.abs(q.dot(u) - y) + p[3]; need = Math.max(need, q.dot(dir) + px / th, q.dot(dir) + py / tv); } d = need;
     }
     const t = c.clone().addScaledVector(r, x).addScaledVector(u, y); cam.aspect = aspect; cam.position.copy(t).addScaledVector(dir, d); cam.up.set(0, 1, 0); cam.lookAt(t); cam.near = Math.max(.1, d - 3); cam.far = d + 6; cam.updateProjectionMatrix();
     // the key light sits up and to the left of the camera, so that shape stays readable while the figure is turned
@@ -75,7 +79,7 @@ export class Stage {
     this.fill.position.copy(c).addScaledVector(r, 2.5).addScaledVector(dir, .6).add(new Vector3(0, .8, 0)); this.fill.target.position.copy(c); this.fill.target.updateMatrixWorld();
   }
   upload(p, n) { const s = this.solver.body.src, a = this.pos.array, b = this.nor.array; for (let i = 0; i < s.length; i++) { const o = s[i] * 3, q = i * 3; a[q] = p[o]; a[q + 1] = p[o + 1]; a[q + 2] = p[o + 2]; b[q] = n[o]; b[q + 1] = n[o + 1]; b[q + 2] = n[o + 2]; } this.pos.needsUpdate = this.nor.needsUpdate = true; }
-  bellAt(p = this.solver.rig.bp, q = this.solver.rig.bq) { this.bell.visible = !!q; if (q) { this.bell.position.copy(p); this.bell.quaternion.copy(q); } }
+  bellAt(p = this.solver.rig.bp, q = this.solver.rig.bq) { this.bell.visible = !!q; if (q) { this.bell.position.copy(p); this.bell.quaternion.copy(q); if (this.side < 0) { this.bell.position.x *= -1; this.bell.quaternion.y *= -1; this.bell.quaternion.z *= -1; } } }
   tread(t) { if (!this.marks) return; const L = .45, n = this.marks.length; this.marks.forEach((q, i) => { let z = (i - n / 2) * L - (this.mv.tread * t) % L + L / 2; const a = Math.max(0, 1 - Math.abs(z) / 1.35); q.position.set(0, -.0002, z); q.material.color.set(this.dark ? '#8b9296' : '#8f9492'); q.material.opacity = a * .55; }); }
   show(t, intro) { const f = this.solver.frame(this.mv, t, intro); this.upload(f.p, f.n); this.bellAt(); this.tread(t); }
 }

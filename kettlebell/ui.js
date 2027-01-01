@@ -1,9 +1,10 @@
 // Shared pieces: the 3D viewer, the exercise page, chalk marks, feedback.
 import { EX } from './data.js';
 import { iso, day, addDays, isWork } from './engine.js';
-import { mount, thumb } from './figure.js';
+import * as figure from './figure.js';
 import { S, save, logs } from './store.js';
 
+const { mount, thumb } = figure;
 export { thumb };
 export const $ = (q, el = document) => el.querySelector(q);
 export const all = (q, el = document) => [...el.querySelectorAll(q)];
@@ -16,9 +17,9 @@ export const monday = d => addDays(d, -((day(d).getDay() + 6) % 7));
 export const thisWeek = () => logs().filter(l => isWork(l) && l.date >= monday(today()) && l.date <= today()).length;
 
 // One viewer at a time. Asking for the same spot again only changes the exercise.
-let viewer = null, spot = null, showing = '';
+let viewer = null, spot = null, showing = '', flipped = false;
 export function look(el, id, opts = {}) {
-  if (viewer && spot === el) { if (showing !== id) viewer.show(id); showing = id; return viewer; }
+  if (viewer && spot === el) { if (showing !== id) { mirror(false); viewer.show(id); } showing = id; return viewer; }
   unlook(); spot = el; showing = id; viewer = mount(el, id, opts);
   if (opts.controls && !S.turned) {
     const tip = document.createElement('p'); tip.className = 'tip'; tip.textContent = 'Drag to turn'; el.append(tip);
@@ -29,7 +30,22 @@ export function look(el, id, opts = {}) {
   }
   return viewer;
 }
-export function unlook() { try { viewer?.destroy(); } catch {} viewer = spot = null; showing = ''; }
+export function unlook() { try { viewer?.destroy(); } catch {} viewer = spot = null; showing = ''; flipped = false; }
+// Keeping the count and the man together. The count itself runs on the clock, so it works without the 3D.
+const live = () => viewer?.time ? viewer.time() !== null : !!spot?.querySelector('canvas');
+export const mirror = on => { if (viewer && flipped !== on) { flipped = on; viewer.mirror?.(on); } };
+export const inStep = () => { if (viewer) viewer.restart ? viewer.restart() : viewer.show(showing); };
+// A slow phone draws the man late. Nudge his speed until he is back on the count.
+export function follow(sec, rep, lead) {
+  const t = calm() ? null : viewer?.time?.(); if (t == null || sec < 0) return;
+  let off = sec - t; if (sec > lead && t > lead) off -= Math.round(off / rep) * rep;
+  viewer.speed(Math.abs(off) < .06 ? 1 : Math.max(.5, Math.min(2.5, 1 + off * 1.5)));
+}
+export const steady = () => viewer?.speed(1);
+export function tempo(id) {
+  let t; try { t = figure.tempo?.(id); } catch {}
+  return { rep: t?.rep > .5 ? t.rep : EX[id].sec, lead: t?.lead > 0 && live() ? t.lead : 0 };
+}
 
 // Chalk tally, five to a gate. `fresh` is the stroke that draws itself.
 const wob = n => ((Math.sin(n * 12.9898) * 43758.5453) % 1) * 2.4;
@@ -48,13 +64,16 @@ export function tally(done, total, fresh = -1) {
 // Feedback. Vibration always, sound only when switched on.
 let ac = null;
 export function unlock() { if (!S.sound) return; try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch {} }
+const TONES = { tick: [[1100, 0, .05, .06]], ready: [[520, 0, .12, .16]], go: [[660, 0, .14, .25], [990, .15, .3, .25]], end: [[440, 0, .16, .25], [330, .18, .35, .25]] };
 export function cue(kind) {
-  try { navigator.vibrate?.({ tap: 40, go: 200, end: [150, 90, 150] }[kind]); } catch {}
-  if (!S.sound || kind === 'tap') return;
+  try { const v = { tap: 40, ready: 60, go: 200, end: [150, 90, 150] }[kind]; if (v) navigator.vibrate?.(v); } catch {}
+  if (!S.sound || !TONES[kind]) return;
   unlock(); if (!ac) return;
-  const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
-  o.frequency.value = kind === 'go' ? 880 : 660; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.25, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + .28);
-  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + .3);
+  for (const [hz, at, len, loud] of TONES[kind]) {
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
+    o.frequency.value = hz; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(loud, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + len + .02);
+  }
 }
 
 // The floor slides from where it was to where it is now.

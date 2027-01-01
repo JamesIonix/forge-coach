@@ -18,6 +18,7 @@ if (cmd === 'write') {
     if (!['easy', 'rest'].includes(o.action) && !EX[o.ex]) bad.push('unknown exercise ' + o.ex);
     if (o.action === 'swap' && !EX[o.to]) bad.push('swap needs a known "to"');
     if (o.action === 'set') { const e = EX[o.ex]; if (o.reps !== undefined && !(o.reps >= 1 && o.reps <= (e?.hi || 60))) bad.push('reps out of range for ' + o.ex); if (o.sets !== undefined && !(o.sets >= 1 && o.sets <= (e?.max || 4))) bad.push('sets out of range for ' + o.ex); }
+    if (o.rest !== undefined && !(o.rest >= 15 && o.rest <= 180)) bad.push('rest must be 15 to 180 seconds');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(o.until || '') || between(date, o.until) > 28) bad.push('every change needs an "until" date within 28 days');
     if (!o.why) bad.push('every change needs a "why"');
   }
