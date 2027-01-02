@@ -1,6 +1,6 @@
 # Kettlebell
 
-Two 20-minute sessions a day. The app logs them, and a morning check adjusts the next ones.
+Two 20-minute sessions a day, at any time and in any order. The log calls them `am` and `pm`, which only means first and second. His day runs until 4am. The app logs them, and a morning check adjusts the next ones.
 
 - App: https://jamesionix.github.io/forge-coach/kettlebell/ (this folder, public, holds no personal data)
 - Data: private repository `kettlebell-data`. The app writes only `logs/`. The morning check writes only `plan.json`. They can never overwrite each other.

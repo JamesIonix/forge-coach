@@ -1,6 +1,6 @@
 // Shared pieces: the 3D viewer, the exercise page, chalk marks, feedback.
 import { EX } from './data.js';
-import { iso, day, addDays, isWork } from './engine.js';
+import { iso, day, addDays, isWork, between } from './engine.js';
 import * as figure from './figure.js';
 import { S, save, logs } from './store.js';
 import { bests, monday } from './stats.js';
@@ -11,12 +11,16 @@ export const $ = (q, el = document) => el.querySelector(q);
 export const all = (q, el = document) => [...el.querySelectorAll(q)];
 export const on = (el, q, f) => all(q, el).forEach(e => e.onclick = () => f(e));
 export const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-export const today = () => iso(new Date());
+// His day runs until 4am, so a session after midnight still belongs to the day before. The coach check runs at 4:37.
+export const today = () => { const d = new Date(); if (d.getHours() < 4) d.setDate(d.getDate() - 1); return iso(d); };
 export const clock = v => v > 120 ? `${Math.floor(v / 60)}:${String(v % 60).padStart(2, '0')}` : String(v);
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const short = d => day(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 export { monday };
 export const thisWeek = () => logs().filter(l => isWork(l) && l.date >= monday(today()) && l.date <= today()).length;
+
+// Two a day, counted from the day he started.
+export const weekGoal = () => { const mon = monday(today()), first = logs().filter(isWork).map(l => l.date).sort()[0] || today(); return first > mon ? 2 * (7 - between(mon, first)) : 14; };
 
 // One viewer at a time. Asking for the same spot again only changes the exercise.
 let viewer = null, spot = null, showing = '', flipped = false, doing = '';

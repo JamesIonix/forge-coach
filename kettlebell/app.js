@@ -1,7 +1,7 @@
 import { EX } from './data.js';
 import { planDay, amount, addDays, day, isWork, between, newToBell } from './engine.js';
 import { S, save, logs, put, sync, status } from './store.js';
-import { $, all, on, esc, today, thumb, look, unlook, tally, thisWeek, level, slide, sheet, open, close, onBack, exercise, calm } from './ui.js';
+import { $, all, on, esc, today, thumb, look, unlook, tally, thisWeek, weekGoal, level, slide, sheet, open, close, onBack, exercise, calm } from './ui.js';
 import { start, training, rescue, wake, hide, leave } from './train.js';
 import { progressHTML, bindProgress } from './progress.js';
 import { splash } from './splash.js';
@@ -47,7 +47,7 @@ function week() {
   const test = Array.from({ length: 7 }, (_, n) => addDays(today(), n)).find(x => trialDue(logs(), x));
   const d = today(), names = p => [...new Set(p.items.filter(i => !i.warm && !i.cool).map(i => EX[i.ex].name.replace(/^Kettlebell |^Bodyweight /, '').toLowerCase()))].filter((x, i, a) => a.length < 3 || x !== 'cat and cow').slice(0, 5).join(', ');
   const list = Array.from({ length: 7 }, (_, n) => { const x = addDays(d, n), p = plan(x), slot = (s, t) => { const ok = done(x, s), what = names(p[s]); return `<p class="${ok ? 'ok' : ''}"><span>${t}</span><b>${ok?.name || p[s].name}</b>${ok ? '<span class="soft">Done</span>' : what && s === 'am' && p[s].key !== 'walk' ? `<span class="soft">${what}</span>` : ''}</p>`; };
-    return `<li><h2>${n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : day(x).toLocaleDateString('en-GB', { weekday: 'long' })}</h2>${slot('am', 'Morning')}${x === test ? '<p><span>Test</span><b>Strength test</b><span class="soft">10 minutes, after your walk</span></p>' : ''}${slot('pm', 'Evening')}</li>`; }).join('');
+    return `<li><h2>${n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : day(x).toLocaleDateString('en-GB', { weekday: 'long' })}</h2>${slot('am', 'First')}${x === test ? '<p><span>Test</span><b>Strength test</b><span class="soft">10 minutes, after your walk</span></p>' : ''}${slot('pm', 'Second')}</li>`; }).join('');
   open(`<div class="body"><h1 tabindex="-1">Next 7 days</h1><ul class="ahead">${list}</ul></div><div class="floor"><button class="plain">Close</button></div>`, 'page'); $('.plain', sheet).onclick = close; $('h1', sheet).focus({ preventScroll: true });
 }
 function coachSays(p) {
@@ -62,25 +62,26 @@ const trouble = () => S.token && !status.bad ? '' : `<p class="trouble">${esc(st
 function showToday(fresh, from) {
   rescue();
   const test = trialDue(logs(), today()) ? '<button class="line" data-test><span><b>Strength test</b><span class="soft">10 minutes, after your walk</span></span><i class="chev"></i></button>' : '';
-  const d = today(), p = plan(), live = S.live, am = done(d, 'am'), pm = done(d, 'pm'), late = new Date().getHours() >= 14;
-  const slot = live ? live.slot : am && pm ? null : am ? 'pm' : pm ? 'am' : late ? 'pm' : 'am';
+  const d = today(), p = plan(), live = S.live, am = done(d, 'am'), pm = done(d, 'pm');
+  // Two sessions a day, at any time and in any order. 'am' and 'pm' are only the names of the two places in the log.
+  const slot = live ? live.slot : am && pm ? null : am ? 'pm' : 'am';
   if (!slot) {
     const n = plan(addDays(d, 1));
     return paint(`<header class="today">${dateline(d)}<h1>Both done</h1><p class="lead">Eat well and sleep. Tomorrow is adjusted from what you logged today.</p></header>
-      <div class="week">${tally(thisWeek(), 14)}<p class="soft">${thisWeek()} of 14 this week</p></div>${test}
-      <section><h2>Tomorrow morning, ${n.am.name.toLowerCase().replace(/ ([a-d])$/, x => x.toUpperCase())}</h2>${rows(n.am.items.filter(i => !i.warm), n.changes)}</section>${trouble()}`, '', fresh, from);
+      <div class="week">${tally(thisWeek(), weekGoal())}<p class="soft">${thisWeek()} of ${weekGoal()} this week</p></div>${test}
+      <section><h2>Tomorrow, ${n.am.name.toLowerCase().replace(/ ([a-d])$/, x => x.toUpperCase())}</h2>${rows(n.am.items.filter(i => !i.warm), n.changes)}</section>${trouble()}`, '', fresh, from);
   }
-  const s = p[slot], other = slot === 'am' ? 'pm' : 'am', When = { am: 'Morning', pm: 'Evening' }, main = s.items.filter(i => !i.warm), items = live ? live.items.filter(i => !i.warm).map(i => ({ ex: i.ex, sets: i.target.sets, reps: i.target.reps })) : main;
-  const early = !live && slot === 'pm' && am && !late, hero = (items.find(i => EX[i.ex].bell) || items[0]).ex, says = live ? '' : coachSays(p);
+  const s = p[slot], other = slot === 'am' ? 'pm' : 'am', nth = `Session ${am || pm ? 2 : 1} of 2`, main = s.items.filter(i => !i.warm), items = live ? live.items.filter(i => !i.warm).map(i => ({ ex: i.ex, sets: i.target.sets, reps: i.target.reps })) : main;
+  const hero = (items.find(i => EX[i.ex].bell) || items[0]).ex, says = live ? '' : coachSays(p);
   const at = live ? Math.min(live.i, live.items.length - 1) : 0;
-  const title = early ? 'Morning done' : live ? live.name : s.name;
-  const lead = live ? `Stopped at ${EX[live.items[at].ex].name.toLowerCase()}, ${at + 1} of ${live.items.length}` : early ? `${s.name} this evening, ${s.minutes} minutes` : `${When[slot]}, ${s.minutes} minutes${s.items.some(i => i.warm) ? ' with warm-up' : ''}`;
-  const button = live ? `<button class="go" data-start="${slot}">Carry on</button>` : early ? `<button class="plain" data-start="pm">Start evening early</button>` : `<button class="go" data-start="${slot}">Start</button>`;
+  const title = live ? live.name : s.name;
+  const lead = live ? `Stopped at ${EX[live.items[at].ex].name.toLowerCase()}, ${at + 1} of ${live.items.length}` : `${nth}, ${s.minutes} minutes${s.items.some(i => i.warm) ? ' with warm-up' : ''}`;
+  const button = live ? `<button class="go" data-start="${slot}">Carry on</button>` : `<button class="go" data-start="${slot}">Start</button>`;
   paint(`<header class="today">${dateline(d)}<h1>${title}</h1><p class="lead">${lead}</p></header>
     <div class="stage${LOW.includes(hero) ? ' low' : ''}" data-show="${hero}"></div>
     ${says ? `<div class="says">${says}</div>` : ''}
     ${rows(items, live ? [] : p.changes)}${live ? '' : test}
-    ${live || early ? '' : `<div class="line"><span><b>${When[other]}: ${done(d, other)?.name || p[other].name}</b><span class="soft">${done(d, other) ? 'Done' : `${p[other].minutes} minutes`}</span></span>${done(d, other) ? '' : `<button class="quiet" data-start="${other}">Do it now</button>`}</div>`}
+    ${live ? '' : `<div class="line"><span><b>${done(d, other)?.name || p[other].name}</b><span class="soft">${done(d, other) ? 'Done today' : `Later today, ${p[other].minutes} minutes`}</span></span>${done(d, other) ? '' : `<button class="quiet" data-start="${other}">Do it first</button>`}</div>`}
     ${am || pm || live ? '' : `<button class="line" id="gym" role="switch" aria-checked="${S.gym === d}"><span><b>Gym day</b><span class="soft">${S.gym === d ? 'Only stretching here today' : 'Swaps today to stretching'}</span></span><i class="switch"></i></button>`}${trouble()}`, button, fresh, from);
   stage();
   const g = $('#gym'); if (g) g.onclick = () => {
@@ -107,7 +108,7 @@ function setup() {
   const bellText = () => S.hasBell ? 'Sessions use the kettlebell' : 'Bodyweight sessions until then';
   const steps = `<ol class="steps"><li><a class="quiet" target="_blank" rel="noopener" href="${KEY}">Open the GitHub key page</a> and sign in.</li><li>Under Repository access choose <b>Only select repositories</b>, then <b>kettlebell-data</b>.</li><li>Under Permissions check that <b>Contents</b> says <b>Read and write</b>.</li><li>Tap <b>Generate token</b>, copy it and paste it here.</li></ol>
     <label for="token">GitHub key</label><input id="token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_"><details><summary>Using a different repository?</summary><input id="repo" aria-label="Private repository" autocapitalize="off" spellcheck="false" value="${esc(S.repo)}"></details>`;
-  paint(`<header><h1>${S.ready ? 'Setup' : 'Kettlebell'}</h1>${S.ready ? '' : '<p class="lead">Twenty minutes in the morning, twenty in the evening. Log it here and tomorrow adjusts itself.</p>'}</header>
+  paint(`<header><h1>${S.ready ? 'Setup' : 'Kettlebell'}</h1>${S.ready ? '' : '<p class="lead">Two sessions of twenty minutes a day, whenever suits you. Log them here and tomorrow adjusts itself.</p>'}</header>
     <section class="first">${sw('bell', S.hasBell, 'My kettlebell has arrived', bellText())}
     <div class="line" id="kgline" ${S.hasBell ? '' : 'hidden'}><label for="kg">Its weight in kg</label><input id="kg" class="short" inputmode="decimal" value="${S.bell}"></div>
     ${S.ready ? sw('auto', S.auto !== false, 'Hands-free', 'Counts and moves on by itself') + sw('sound', !!S.sound, 'Sound', 'Ticks for reps, tones for go and rest') : ''}</section>

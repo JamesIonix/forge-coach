@@ -75,6 +75,6 @@ export const SESSIONS = {
   stretchB: { name: 'Full body stretch', items: ['catcow'], cool: ['threadneedle', 'chest', 'cobra', 'downdog', 'hamstring', 'hipstretch', 'childpose'] },
   walk: { name: 'Walk', items: ['walk'] },
 };
-// Sunday first. Squat or lunge, hinge, press and row each come up three times a week. Three hard mornings, two lighter strength mornings, two walking days. Four evenings are for flexibility.
+// Sunday first. Squat or lunge, hinge, press and row each come up three times a week. Three hard mornings, two lighter strength mornings, two walking days. Four second sessions are for flexibility. The two sessions can be done at any time.
 export const WEEK = [['walk', 'stretchB'], ['strengthA', 'core'], ['practice', 'stretch'], ['strengthB', 'core'], ['walk', 'stretchB'], ['strengthC', 'core'], ['engine', 'stretch']];
 export const WARM = [['march', 1, 45], ['airsquat', 1, 8], ['hinge', 1, 8], ['catcow', 1, 5]];

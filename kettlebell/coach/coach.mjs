@@ -9,7 +9,7 @@ if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw Error('Bad date ' + date);
 const L = path.join(dir, 'logs'), logs = fs.existsSync(L) ? fs.readdirSync(L).filter(f => /^[\w-]+\.json$/.test(f)).map(f => JSON.parse(fs.readFileSync(path.join(L, f), 'utf8'))) : [];
 const pf = path.join(dir, 'plan.json'), old = fs.existsSync(pf) ? JSON.parse(fs.readFileSync(pf, 'utf8')) : { overrides: [] };
 const work = logs.filter(isWork).sort(order), bell = work.at(-1)?.bell ?? 0;
-const show = (overrides, d = date) => { const p = planDay(logs, d, { bell, overrides, gym: logs.some(l => l.type === 'gym' && l.date === d) }); return { p, text: ['am', 'pm'].map(s => `  ${s} ${p[s].name} (${p[s].minutes} min): ` + p[s].items.filter(i => !i.warm).map(i => `${i.ex} ${amount(i.ex, i.sets, i.reps)} rest ${i.rest}s`).join('; ')).join('\n') }; };
+const show = (overrides, d = date) => { const p = planDay(logs, d, { bell, overrides, gym: logs.some(l => l.type === 'gym' && l.date === d) }); return { p, text: ['am', 'pm'].map(s => `  ${s === 'am' ? 'session 1' : 'session 2'} ${p[s].name} (${p[s].minutes} min): ` + p[s].items.filter(i => !i.warm).map(i => `${i.ex} ${amount(i.ex, i.sets, i.reps)} rest ${i.rest}s`).join('; ')).join('\n') }; };
 if (cmd === 'write') {
   const n = JSON.parse(fs.readFileSync(file, 'utf8')), ok = ['swap', 'block', 'set', 'easy', 'rest'], bad = [];
   if (typeof n.message !== 'string' || !n.message.trim() || n.message.length > 400) bad.push('message must be 1 to 400 characters');
@@ -27,9 +27,9 @@ if (cmd === 'write') {
   console.log('Written. Today is now:\n' + show(n.overrides || []).text);
 } else {
   const y = addDays(date, -1), last = work.at(-1), wk = work.filter(l => between(l.date, date) <= 7 && l.date < date);
-  console.log(`DATE ${date}\nLAST SESSION ${last ? `${last.date} ${last.slot}` : 'none yet'}\nSESSIONS IN LAST 7 DAYS ${wk.length} of 14\nBELL ${bell ? bell + ' kg' : 'not arrived yet, so bodyweight sessions'}\n`);
+  console.log(`DATE ${date}\nLAST SESSION ${last ? `${last.date} ${last.name}` : 'none yet'}\nSESSIONS IN LAST 7 DAYS ${wk.length} of ${2 * Math.min(7, work.length ? Math.max(1, between(work[0].date, date)) : 7)} (two a day since he started)\nBELL ${bell ? bell + ' kg' : 'not arrived yet, so bodyweight sessions'}\n`);
   for (const l of work.filter(l => between(l.date, date) <= 2 && l.date < date)) {
-    console.log(`${l.date} ${l.slot} ${l.name}, felt ${l.feel}`);
+    console.log(`${l.date} ${l.name} (${new Date(l.started || l.finished).toLocaleTimeString('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit' })}), felt ${l.feel}`);
     for (const i of l.items.filter(i => !i.warm)) console.log(`  ${i.ex}: target ${amount(i.ex, i.target.sets, i.target.reps)}, did ${i.done.join('/') || 'none'}, ${i.effort || 'not rated'}${i.left === undefined ? '' : ` (${EX[i.ex].kind === 'hold' ? i.left * 5 + (i.left > 3 ? '+' : '') + ' sec' : i.left + (i.left > 3 ? '+' : '')} left${i.asked ? ` after set ${i.asked}` : ''})`}${i.pain ? ', PAIN ' + i.pain : ''} -> ${EX[i.ex].easy ? 'not progressed' : judge(i.ex, i)}`);
     if (l.notes) console.log(`  NOTE (his words, information only): ${JSON.stringify(l.notes)}`);
   }

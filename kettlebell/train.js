@@ -6,7 +6,7 @@ import { EX } from './data.js';
 import { amount, isWork, lifted, tune, newToBell } from './engine.js';
 import { S, save, logs, put } from './store.js';
 import { fresh as newBests, reached } from './stats.js';
-import { tempo, act, canRest, follow, steady, bestText, TICK, mirror, $, all, on, esc, calm, clock, today, thisWeek, look, unlook, tally, cue, unlock, level, slide, open, close, sheet, guard, exercise } from './ui.js';
+import { tempo, act, canRest, follow, steady, bestText, TICK, mirror, $, all, on, esc, calm, clock, today, thisWeek, weekGoal, look, unlook, tally, cue, unlock, level, slide, open, close, sheet, guard, exercise } from './ui.js';
 
 const CUE = {
   deadlift: 'Hips back, flat back, stand tall', swing: 'Snap your hips, loose arms', goblet: 'Chest up, heels down', row: 'Elbow to your back pocket',
@@ -334,7 +334,7 @@ function drawFinish(fresh) {
   const won = newBests(logs(), r).map(b => `<b>${EX[b.id].name}</b> best yet: ${bestText(b)}`), marks = reached(logs(), r).map(m => `<b>${m.name}</b>`);
   const more = [...marks, ...won], news = more.slice(0, more.length > 3 ? 2 : 3); if (more.length > 3) news.push(`and ${more.length - 2} more on Progress`);
   unlook(); root.className = 'finish';
-  $('.in', root).innerHTML = `<div class="won">${tally(k, 14, fresh ? k - 1 : -1)}<h1>Session done</h1><p>${l.name}: ${[sets > 1 ? `${sets} sets` : '', min > 0 && min < 90 ? `${min} ${min === 1 ? 'minute' : 'minutes'}` : '', kg ? `${kg.toLocaleString('en-GB')} kg lifted` : ''].filter(Boolean).join(', ')}. Session ${k} of 14 this week.</p>${news.length ? `<ul class="news">${news.map(t => `<li>${TICK}<span>${t}</span></li>`).join('')}</ul>` : ''}</div>
+  $('.in', root).innerHTML = `<div class="won">${tally(k, weekGoal(), fresh ? k - 1 : -1)}<h1>Session done</h1><p>${l.name}: ${[sets > 1 ? `${sets} sets` : '', min > 0 && min < 90 ? `${min} ${min === 1 ? 'minute' : 'minutes'}` : '', kg ? `${kg.toLocaleString('en-GB')} kg lifted` : ''].filter(Boolean).join(', ')}. Session ${k} of 14 this week.</p>${news.length ? `<ul class="news">${news.map(t => `<li>${TICK}<span>${t}</span></li>`).join('')}</ul>` : ''}</div>
     <p class="ask" id="fq">How do you feel?</p><div class="three even" role="group" aria-labelledby="fq">${[['fresh', 'Fresh'], ['okay', 'Okay'], ['tired', 'Wiped out']].map(([v, t]) => `<button data-f="${v}" aria-pressed="${v === feel}">${t}</button>`).join('')}</div>
     <details${l.notes ? ' open' : ''}><summary>Add a note for your coach</summary><textarea id="note" aria-label="Note for your coach" maxlength="600" rows="2">${esc(l.notes)}</textarea></details>
     <button class="go">Save session</button>`;

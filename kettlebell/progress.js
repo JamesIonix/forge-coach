@@ -39,9 +39,9 @@ function trialHTML(l, d) {
 function turnUp(d) {
   const r = runs(logs(), d), n = work(logs()).length, mon = monday(d), gym = x => S.logs[x + '-gym']?.type === 'gym';
   const run = r.weeks > 1 ? `${r.weeks} weeks running.` : r.days > 2 ? `${r.days} days running.` : '', from = work(logs())[0]?.date, back = from ? Math.min(3, Math.max(0, Math.round((new Date(mon) - new Date(monday(from))) / 6048e5))) : 0;
-  const mark = (x, s, i) => `<path class="${S.logs[`${x}-${s}`]?.items ? 'y' : ''}" d="M${i ? 25 : 14} 4q${i ? 1 : .6} 11 ${i ? -1.2 : -2} 22"/>`;
-  const grid = Array.from({ length: back + 1 }, (_, i) => addDays(mon, -7 * (back - i))).map(w => `<span class="wk">${short(w)}</span>${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addDays(w, i), got = S.logs[x + '-am'] || S.logs[x + '-pm']; return `<span class="cell${x === d ? ' now' : ''}${x > d ? ' to' : ''}">${gym(x) && !got ? 'gym' : `<svg viewBox="0 0 39 30">${mark(x, 'am', 0)}${mark(x, 'pm', 1)}</svg>`}</span>`; }).join('')}`).join('');
-  return `<p>${n} ${n === 1 ? 'session' : 'sessions'} so far.${run ? ` ${run}` : ''}</p><div class="weeks" role="img" aria-label="Sessions over the last ${back + 1} weeks"><span></span>${'MTWTFSS'.split('').map(x => `<span>${x}</span>`).join('')}${grid}</div><p class="soft key">Left mark is morning, right is evening.</p>`;
+  const mark = (x, s, i) => `<path class="${['am', 'pm'].filter(k => S.logs[`${x}-${k}`]?.items).length > s ? 'y' : ''}" d="M${i ? 25 : 14} 4q${i ? 1 : .6} 11 ${i ? -1.2 : -2} 22"/>`;
+  const grid = Array.from({ length: back + 1 }, (_, i) => addDays(mon, -7 * (back - i))).map(w => `<span class="wk">${short(w)}</span>${[0, 1, 2, 3, 4, 5, 6].map(i => { const x = addDays(w, i), got = S.logs[x + '-am'] || S.logs[x + '-pm']; return `<span class="cell${x === d ? ' now' : ''}${x > d ? ' to' : ''}">${gym(x) && !got ? 'gym' : `<svg viewBox="0 0 39 30">${mark(x, 0, 0)}${mark(x, 1, 1)}</svg>`}</span>`; }).join('')}`).join('');
+  return `<p>${n} ${n === 1 ? 'session' : 'sessions'} so far.${run ? ` ${run}` : ''}</p><div class="weeks" role="img" aria-label="Sessions over the last ${back + 1} weeks"><span></span>${'MTWTFSS'.split('').map(x => `<span>${x}</span>`).join('')}${grid}</div><p class="soft key">One mark for each session, two a day.</p>`;
 }
 function milestoneHTML(m) {
   const part = m.next ? Math.round(m.next.have / m.next.want * 100) : 0;
