@@ -4,7 +4,7 @@ Two 20-minute sessions a day. The app logs them, and a morning check adjusts the
 
 - App: https://jamesionix.github.io/forge-coach/kettlebell/ (this folder, public, holds no personal data)
 - Data: private repository `kettlebell-data`. The app writes only `logs/`. The morning check writes only `plan.json`. They can never overwrite each other.
-- `data.js` exercises and the week. `engine.js` the coaching rules. `figure.js` the 3D person. `app.js` the pages, `train.js` the training screen, `progress.js` the Progress page, `stats.js` its sums (`node --test stats.test.js`), `ui.js` shared pieces, `splash.js` the opening screen and the switch to a newer version. `coach/` the morning check.
+- `data.js` exercises and the week. `engine.js` the coaching rules. `figure.js` the 3D person. `app.js` the pages, `train.js` the training screen, `progress.js` the Progress page, `stats.js` its sums (`node --test stats.test.js`), `ui.js` shared pieces, `trial.js` the strength test every four weeks (`logs/<date>-test.json`), `splash.js` the opening screen and the switch to a newer version. `coach/` the morning check.
 
 If the morning check does not run, the app still works out today's session itself from the log.
 

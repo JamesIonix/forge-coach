@@ -96,3 +96,14 @@ export function milestones(logs, date) {
   return { done, next: [...rest].sort((a, b) => a.wait - b.wait || b.have / b.want - a.have / a.want)[0] || null, rest };
 }
 export const reached = (logs, rec) => { const a = new Set(milestones(logs.filter(l => l !== rec && !(l.date === rec.date && l.slot === rec.slot && isWork(l))), rec.date).done.map(m => m.id)); return milestones(logs, rec.date).done.filter(m => !a.has(m.id)); };
+
+// The strength test. First on the next walking day, then every four weeks. Walking days keep him fresh for it.
+export const TRIAL = { incline: 'Worktop push-ups', airsquat: 'Squats in a minute', plank: 'Longest plank' };
+export const trials = logs => logs.filter(l => l.type === 'test' && l.moves && Object.keys(l.moves).length).sort((a, b) => a.date.localeCompare(b.date));
+const walking = d => [0, 4].includes(day(d).getDay());
+export const trialDue = (logs, date) => { const t = trials(logs).filter(x => x.date < date).at(-1); return walking(date) && !trials(logs).some(x => x.date === date) && (t ? between(t.date, date) >= 28 : work(logs).length > 0); };
+// The day it comes up next: four weeks after the last one, or the first walking day after that.
+export function trialNext(logs, date) {
+  const t = trials(logs).at(-1); let d = t ? addDays(t.date, 28) : date; if (d < date) d = date;
+  while (!walking(d) || d === t?.date) d = addDays(d, 1); return d;
+}

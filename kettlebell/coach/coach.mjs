@@ -36,6 +36,7 @@ if (cmd === 'write') {
   const top = Object.entries(planDay(logs, date, { bell }).state.t).filter(([, t]) => t.topped).map(([k]) => k); if (top.length) console.log('AT THE TOP OF THE RANGE (consider a harder move or a heavier bell): ' + top.join(', '));
   if (!work.some(l => l.date === y)) console.log(`Nothing logged on ${y}.`);
   const body = logs.filter(l => l.type === 'body').sort((a, b) => a.date.localeCompare(b.date)); if (body.length) console.log('BODY first ' + JSON.stringify(body[0]) + ' latest ' + JSON.stringify(body.at(-1)));
+  const tests = logs.filter(l => l.type === 'test' && l.moves).sort((a, b) => a.date.localeCompare(b.date)); for (const t of tests.slice(-3)) console.log(`STRENGTH TEST ${t.date}: worktop push-ups ${t.moves.incline ?? '-'}, squats in a minute ${t.moves.airsquat ?? '-'}, longest plank ${t.moves.plank ?? '-'} sec`);
   const live = (old.overrides || []).filter(o => o.until >= date), { p, text } = show(live);
   console.log(`\nCHANGES THE RULES MADE\n${p.changes.map(c => `  ${c.ex}: ${amount(c.ex, c.from.sets, c.from.reps)} -> ${amount(c.ex, c.to.sets, c.to.reps)}`).join('\n') || '  none'}\n${p.why.map(w => '  ' + w).join('\n')}\n\nTODAY (week ${p.week})\n${text}\n\nCOACH CHANGES STILL RUNNING\n${JSON.stringify(live)}`);
 }

@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { addDays } from './engine.js';
-import { strength, bests, isNew, fresh, history, flex, runs, milestones, reached } from './stats.js';
+import { strength, bests, isNew, fresh, history, flex, runs, milestones, reached, trials, trialDue, trialNext } from './stats.js';
 const D = '2027-01-04';
 const it = (ex, done, o = {}) => ({ ex, target: { sets: done.length, reps: 8 }, rest: 60, warm: false, done, effort: 'right', left: 2, pain: '', ...o });
 const log = (n, items, o = {}) => ({ v: 1, date: addDays(D, n), slot: 'am', session: 'strengthA', name: 'x', started: '', bell: 20, items, feel: 'okay', notes: '', finished: '', ...o });
@@ -37,3 +37,10 @@ test('milestones: dates, next and what one session reached', () => {
   const none = milestones([log(0, [it('airsquat', [8])], { bell: 0 })], D); assert.equal(none.done.length, 1); assert.equal(none.rest.find(x => x.id === 'bell').togo, 'When it arrives');
 });
 test('a back that hurt does not unlock swings', () => { const l = Array.from({ length: 6 }, (_, n) => log(n, [it('deadlift', [8, 8, 8], n === 3 ? { pain: 'lower back' } : {})])); assert.ok(!milestones(l, addDays(D, 6)).done.some(x => x.id === 'swing')); });
+test('strength test: first on a walking day once he has trained, then four weeks apart', () => {
+  const l = [log(-3, [it('airsquat', [8])])], t = (date, m = { plank: 30 }) => ({ v: 1, type: 'test', date, moves: m });
+  assert.equal(trialDue([], '2027-01-03'), false); assert.equal(trialDue(l, '2027-01-03'), true); assert.equal(trialDue(l, '2027-01-02'), false); assert.equal(trialNext(l, '2027-01-02'), '2027-01-03');
+  const a = [...l, t('2027-01-03')]; assert.equal(trialDue(a, '2027-01-03'), false); assert.equal(trialDue(a, '2027-01-28'), false); assert.equal(trialDue(a, '2027-01-31'), true); assert.equal(trialNext(a, '2027-01-03'), '2027-01-31');
+  assert.equal(trialNext([...l, t('2027-01-05')], '2027-01-06'), '2027-02-04'); assert.equal(trialDue(a, '2027-02-07'), true); assert.equal(trialNext(a, '2027-02-05'), '2027-02-07'); assert.equal(trials([...l, t('2027-01-03', {})]).length, 0);
+  assert.equal(strength(a).sessions, strength(l).sessions); assert.equal(milestones(a, D).done.length, milestones(l, D).done.length);
+});

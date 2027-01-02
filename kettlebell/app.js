@@ -1,10 +1,12 @@
 import { EX } from './data.js';
-import { planDay, amount, addDays, day, isWork, between } from './engine.js';
+import { planDay, amount, addDays, day, isWork, between, newToBell } from './engine.js';
 import { S, save, logs, put, sync, status } from './store.js';
 import { $, all, on, esc, today, thumb, look, unlook, tally, thisWeek, level, slide, sheet, open, close, onBack, exercise, calm } from './ui.js';
 import { start, training, rescue, wake, hide, leave } from './train.js';
 import { progressHTML, bindProgress } from './progress.js';
 import { splash } from './splash.js';
+import { trial } from './trial.js';
+import { trialDue } from './stats.js';
 
 const view = $('#view'), dock = $('#dock'), act = $('#act');
 const long = d => day(d).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -22,6 +24,7 @@ function paint(html, button = '', fresh, from = level()) {
   on(document, '#view [data-ex]', e => exercise(e.dataset.ex, () => tab === 'today' && stage()));
   on(document, '[data-start]', e => { unlook(); start(e.dataset.start, plan(), f => { go('today', f); sync().then(refresh); }, reopening); });
   on(document, '[data-setup]', () => setup()); on(document, '#week', week);
+  on(document, '[data-test]', () => trial(() => { const t = tab; go(t); sync().then(() => { if (tab === t && !training() && !sheet.open) t === 'progress' ? showProgress() : refresh(); }); }));
 }
 let down = false; // the 3D man waits until the opening screen says so
 const stage = () => { const s = down && $('#view .stage'); if (s) look(s, s.dataset.show); };
@@ -41,27 +44,30 @@ function rows(items, changes) {
 }
 // The next seven days, as the plan stands now.
 function week() {
+  const test = Array.from({ length: 7 }, (_, n) => addDays(today(), n)).find(x => trialDue(logs(), x));
   const d = today(), names = p => [...new Set(p.items.filter(i => !i.warm && !i.cool).map(i => EX[i.ex].name.replace(/^Kettlebell |^Bodyweight /, '').toLowerCase()))].filter((x, i, a) => a.length < 3 || x !== 'cat and cow').slice(0, 5).join(', ');
   const list = Array.from({ length: 7 }, (_, n) => { const x = addDays(d, n), p = plan(x), slot = (s, t) => { const ok = done(x, s), what = names(p[s]); return `<p class="${ok ? 'ok' : ''}"><span>${t}</span><b>${ok?.name || p[s].name}</b>${ok ? '<span class="soft">Done</span>' : what && s === 'am' && p[s].key !== 'walk' ? `<span class="soft">${what}</span>` : ''}</p>`; };
-    return `<li><h2>${n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : day(x).toLocaleDateString('en-GB', { weekday: 'long' })}</h2>${slot('am', 'Morning')}${slot('pm', 'Evening')}</li>`; }).join('');
+    return `<li><h2>${n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : day(x).toLocaleDateString('en-GB', { weekday: 'long' })}</h2>${slot('am', 'Morning')}${x === test ? '<p><span>Test</span><b>Strength test</b><span class="soft">10 minutes, after your walk</span></p>' : ''}${slot('pm', 'Evening')}</li>`; }).join('');
   open(`<div class="body"><h1 tabindex="-1">Next 7 days</h1><ul class="ahead">${list}</ul></div><div class="floor"><button class="plain">Close</button></div>`, 'page'); $('.plain', sheet).onclick = close; $('h1', sheet).focus({ preventScroll: true });
 }
 function coachSays(p) {
   const c = S.coach, out = [], age = c?.message ? between(c.date, today()) : 9;
   if (age === 0 || age === 1) out.push(c.message);
   else if (!logs().some(isWork)) out.push('First session. Go slowly and stop each set while you still have two good reps left.');
+  if (S.hasBell && newToBell(logs(), today()) && p.am.items.some(i => ['deadlift', 'goblet'].includes(i.ex)) && !done(today(), 'am')) out.push('Film one set from the side with another phone and send it to Claude, to check your back stays flat.');
   return [...out, ...p.why].map(t => `<p>${esc(t)}</p>`).join('');
 }
 const trouble = () => S.token && !status.bad ? '' : `<p class="trouble">${esc(status.text || 'Not connected to your coach yet.')} <button class="quiet" data-setup>${S.token ? 'Fix it' : 'Connect'}</button></p>`;
 
 function showToday(fresh, from) {
   rescue();
+  const test = trialDue(logs(), today()) ? '<button class="line" data-test><span><b>Strength test</b><span class="soft">10 minutes, after your walk</span></span><i class="chev"></i></button>' : '';
   const d = today(), p = plan(), live = S.live, am = done(d, 'am'), pm = done(d, 'pm'), late = new Date().getHours() >= 14;
   const slot = live ? live.slot : am && pm ? null : am ? 'pm' : pm ? 'am' : late ? 'pm' : 'am';
   if (!slot) {
     const n = plan(addDays(d, 1));
     return paint(`<header class="today">${dateline(d)}<h1>Both done</h1><p class="lead">Eat well and sleep. Tomorrow is adjusted from what you logged today.</p></header>
-      <div class="week">${tally(thisWeek(), 14)}<p class="soft">${thisWeek()} of 14 this week</p></div>
+      <div class="week">${tally(thisWeek(), 14)}<p class="soft">${thisWeek()} of 14 this week</p></div>${test}
       <section><h2>Tomorrow morning, ${n.am.name.toLowerCase().replace(/ ([a-d])$/, x => x.toUpperCase())}</h2>${rows(n.am.items.filter(i => !i.warm), n.changes)}</section>${trouble()}`, '', fresh, from);
   }
   const s = p[slot], other = slot === 'am' ? 'pm' : 'am', When = { am: 'Morning', pm: 'Evening' }, main = s.items.filter(i => !i.warm), items = live ? live.items.filter(i => !i.warm).map(i => ({ ex: i.ex, sets: i.target.sets, reps: i.target.reps })) : main;
@@ -73,7 +79,7 @@ function showToday(fresh, from) {
   paint(`<header class="today">${dateline(d)}<h1>${title}</h1><p class="lead">${lead}</p></header>
     <div class="stage${LOW.includes(hero) ? ' low' : ''}" data-show="${hero}"></div>
     ${says ? `<div class="says">${says}</div>` : ''}
-    ${rows(items, live ? [] : p.changes)}
+    ${rows(items, live ? [] : p.changes)}${live ? '' : test}
     ${live || early ? '' : `<div class="line"><span><b>${When[other]}: ${done(d, other)?.name || p[other].name}</b><span class="soft">${done(d, other) ? 'Done' : `${p[other].minutes} minutes`}</span></span>${done(d, other) ? '' : `<button class="quiet" data-start="${other}">Do it now</button>`}</div>`}
     ${am || pm || live ? '' : `<button class="line" id="gym" role="switch" aria-checked="${S.gym === d}"><span><b>Gym day</b><span class="soft">${S.gym === d ? 'Only stretching here today' : 'Swaps today to stretching'}</span></span><i class="switch"></i></button>`}${trouble()}`, button, fresh, from);
   stage();

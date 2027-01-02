@@ -1,7 +1,7 @@
 // Newest version when online, saved copy when not, or when the network is too slow to wait for.
 // Bump C whenever any file changes.
-const C = 'kettlebell-12';
-const APP = ['./', 'app.js', 'train.js', 'ui.js', 'progress.js', 'splash.js', 'stats.js', 'data.js', 'engine.js', 'store.js', 'figure.js', 'style.css', 'archivo.woff2', 'manifest.json', 'icon-192.png'];
+const C = 'kettlebell-13';
+const APP = ['./', 'app.js', 'train.js', 'ui.js', 'progress.js', 'splash.js', 'trial.js', 'stats.js', 'data.js', 'engine.js', 'store.js', 'figure.js', 'style.css', 'archivo.woff2', 'manifest.json', 'icon-192.png'];
 // The 3D person and the pictures. The app still installs if one of these is missing.
 const MOVES = ['deadlift', 'swing', 'goblet', 'row', 'floorpress', 'carrymarch', 'incline', 'pushup', 'lunge', 'bridge', 'deadbug', 'plank', 'sideplank', 'birddog', 'march', 'airsquat', 'hinge', 'catcow', 'hipstretch', 'childpose', 'downdog', 'walk', 'hamstring', 'figurefour', 'calf', 'chest', 'squathold', 'threadneedle', 'cobra', 'butterfly'];
 const EXTRA = ['figure3d.js', 'body.bin', ...MOVES.map(m => `thumbs/${m}.webp`)];

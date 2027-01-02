@@ -2,7 +2,8 @@
 import { EX } from './data.js';
 import { addDays, isWork } from './engine.js';
 import { S, save, logs, put, status } from './store.js';
-import { strength, bests, isNew, history, flex, runs, milestones, work } from './stats.js';
+import { strength, bests, isNew, history, flex, runs, milestones, work, TRIAL, trials, trialNext } from './stats.js';
+import { trialPast } from './trial.js';
 import { $, all, on, esc, today, monday, short, clock, thumb, unit, bestText, line, bars, ends, across, readable, shortlist, openMore, open, close, sheet, exercise, TICK } from './ui.js';
 
 const each = id => EX[id].sides > 1 ? ' each side' : '';
@@ -28,6 +29,13 @@ function flexHTML(f) {
     ${w.length > 1 ? `<figure>${bars(pts, say, { mark: (p, i) => i === pts.length - 1 })}${ends(short(pts[0].d), 'This week', across(pts.length))}</figure>` : ''}
     <ul class="rows tight">${shortlist(f.holds.map(b => `<li><button data-past="${b.id}"><span><b>${EX[b.id].name}</b><span class="soft">${b.best.top > b.first.top ? `from ${b.first.top}` : each(b.id).trim()}</span></span>${big(clock(b.best.top), 'sec')}</button></li>`), 4, 'All stretches')}`;
 }
+function trialHTML(l, d) {
+  const t = trials(l), on = trialNext(l, d), when = on === d ? 'today' : short(on), now = {}, first = {};
+  for (const x of t) for (const [id, v] of Object.entries(x.moves)) { first[id] ??= { v, d: x.date }; now[id] = { v, d: x.date }; }
+  const ids = Object.keys(TRIAL).filter(i => now[i]);
+  return `${ids.length ? `<ul class="rows">${ids.map(i => `<li><button data-trial="${i}">${thumb(i)}<span><b>${TRIAL[i]}</b><span class="soft">${first[i].d === now[i].d ? `starting point, ${short(first[i].d)}` : `was ${clock(first[i].v)} on ${short(first[i].d)}`}</span></span>${big(clock(now[i].v), unit(i))}</button></li>`).join('')}</ul>` : '<p>Push-ups, squats and a plank, about 10 minutes. It gives you a real number to beat.</p>'}
+    <p class="soft again">${ids.length ? 'Next' : 'First'} one: ${when}. <button class="quiet" data-test>Do it now</button></p>`;
+}
 function turnUp(d) {
   const r = runs(logs(), d), n = work(logs()).length, mon = monday(d), gym = x => S.logs[x + '-gym']?.type === 'gym';
   const run = r.weeks > 1 ? `${r.weeks} weeks running.` : r.days > 2 ? `${r.days} days running.` : '', from = work(logs())[0]?.date, back = from ? Math.min(3, Math.max(0, Math.round((new Date(mon) - new Date(monday(from))) / 6048e5))) : 0;
@@ -45,6 +53,7 @@ export function progressHTML() {
   const d = today(), l = logs(), b = bests(l).sort((x, y) => isNew(y, d) - isNew(x, d) || y.best.bell - x.best.bell || y.n - x.n), body = l.filter(x => x.type === 'body' && x.kg).sort((x, y) => x.date.localeCompare(y.date)), kg = body.map(x => ({ d: x.date, v: x.kg }));
   return `${board(strength(l))}
     ${b.length ? `<section><h2>Your bests</h2><ul class="rows">${shortlist(b.map(x => bestRow(x, d)), 4, `All ${b.length} exercises`)}</section>` : ''}
+    <section><h2>Strength test</h2>${trialHTML(l, d)}</section>
     <section><h2>Flexibility</h2>${flexHTML(flex(l, d))}</section>
     <section><h2>Turning up</h2>${turnUp(d)}</section>
     <section><h2>Milestones</h2>${milestoneHTML(milestones(l, d))}</section>
@@ -53,7 +62,7 @@ export function progressHTML() {
     <section><button class="line" data-setup><span><b>Setup</b><span class="soft ${status.bad ? 'bad' : ''}">${esc(S.token ? status.text || 'GitHub key and kettlebell' : 'Not connected to your coach yet')}</span></span><i class="chev"></i></button></section>`;
 }
 export function bindProgress(redraw) {
-  const v = $('#view'); readable(v); openMore(v); on(v, '[data-past]', e => past(e.dataset.past));
+  const v = $('#view'); readable(v); openMore(v); on(v, '[data-past]', e => past(e.dataset.past)); on(v, '[data-trial]', e => trialPast(e.dataset.trial));
   $('#body').onsubmit = e => {
     e.preventDefault(); const kg = parseFloat($('#kg').value.replace(',', '.'));
     if (!(kg > 30 && kg < 300)) { $('#err').textContent = 'Enter your weight in kg.'; return; }

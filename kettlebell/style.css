@@ -206,6 +206,7 @@ figure{margin-top:18px;max-width:560px}figcaption{margin-bottom:10px}figcaption 
   #train .stage{margin-top:44px}
   #train:not(.finish) .in{width:100%;margin:0;max-height:640px}
   .top{right:min(480px,50%)}
+  dialog.trial[open]{max-width:none;flex-direction:row}.trial .floor{width:min(480px,50%);height:100%}.trial[data-mode=done] .floor{width:100%}
 }
 @media(min-width:900px){
   .board{margin-inline:calc(50% - 50vw);padding-inline:calc(50vw - 50%)}
@@ -216,11 +217,22 @@ figure{margin-top:18px;max-width:560px}figcaption{margin-bottom:10px}figcaption 
   .count output{font-size:84px}.nums{gap:2px}#train .in{padding-top:12px}.count button{width:60px;height:60px;min-height:56px}
 }
 @media(max-height:700px){
+  .trial .floor{height:62dvh}.trial .in{padding-top:18px}
   #train .in{padding-top:28px}.go,.plain{min-height:62px}.three button,.five button{min-height:62px}.learn .steps{font-size:17px;margin:8px 0 12px}.learn .steps li{padding-block:5px}
   .won .tally{max-height:15dvh;margin-bottom:18px}.won{padding-bottom:18px}main .stage{height:36dvh}main .stage.low{height:27dvh}
 }
 @media(max-width:380px){.rows:not(.tight) button{grid-template-columns:60px 1fr auto;gap:12px}.rows .thumb{width:60px;height:60px}.big{font-size:27px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-delay:0s!important;transition-duration:.01ms!important}}
+
+/* Strength test */
+dialog.trial[open]{display:flex;flex-direction:column;overflow:hidden}.trial .stage{flex:1;min-height:0;height:auto;margin-top:env(safe-area-inset-top)}
+.trial .floor{position:relative;flex:none;height:max(400px,54dvh);padding:0}.trial[data-mode=done] .floor{height:100%}
+.trial .in{height:100%;max-width:600px;margin:auto;padding:22px 22px calc(8px + var(--safe));display:flex;flex-direction:column;overflow:auto}.trial .lead{color:var(--chalk2);margin-top:6px}
+.trial .steps{margin:12px 0 10px}.trial .steps li{padding-block:5px}.trial .soft{color:var(--chalk2);margin-bottom:12px}.trial .go,.trial .plain{margin-top:auto;flex:none}.trial .count{min-height:110px}
+.trial .count .word{font-weight:800;font-size:clamp(64px,18vw,96px);line-height:1}.trial .quiets{flex:none}.trial .bad{color:#ff9c8c}
+#score{font-weight:800;font-stretch:78%;font-size:clamp(72px,20vw,110px);line-height:1;height:1.1em;text-align:center;border:0;padding:0;font-feature-settings:"tnum","lnum"}
+.hide{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}.again{margin-top:12px}
+.trial[data-mode=done] .in{padding-top:calc(60px + env(safe-area-inset-top));padding-bottom:calc(24px + var(--safe))}
 
 /* Opening screen. The bell lands on the iron floor, gets its chalk marks, and is lifted away. The last rule is a way out if the app never starts. */
 #splash{position:fixed;inset:0;z-index:100;background:var(--wall);display:grid;grid-template-rows:1fr auto;justify-items:center;align-items:end;overflow:hidden;animation:gone 0s 20s forwards}
